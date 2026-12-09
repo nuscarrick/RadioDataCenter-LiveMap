@@ -1826,13 +1826,14 @@ function receiveGPS() {;
             
 			picode = data.pi; // Extract pi code from data
             freq = data.freq; // Extract frequency from data
-            itu = data.txInfo.itu; // Extract ITU information from transmission info
-            city = data.txInfo.city; // Extract city from transmission info
-            station = data.txInfo.tx; // Extract station from transmission info
-            distance = data.txInfo.dist; // Extract distance from transmission info
-            pol = data.txInfo.pol; // Extract polarization from transmission info
+            const txInfo = data.txInfo || {}; // absent when no transmitter is identified
+            itu = txInfo.itu; // Extract ITU information from transmission info
+            city = txInfo.city; // Extract city from transmission info
+            station = txInfo.tx; // Extract station from transmission info
+            distance = txInfo.dist; // Extract distance from transmission info
+            pol = txInfo.pol; // Extract polarization from transmission info
             ps = data.ps; // Extract PS from data
-            stationid = data.txInfo.id; // Extract station ID from transmission info
+            stationid = txInfo.id; // Extract station ID from transmission info
 
             // Check if the frequency has changed
             if (freq !== previousFreq) {
