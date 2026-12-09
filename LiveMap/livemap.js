@@ -2,9 +2,9 @@
 
 ////////////////////////////////////////////////////////////
 ///                                                      ///
-///  LIVEMAP SCRIPT FOR FM-DX-WEBSERVER (V1.1)           ///
+///  LIVEMAP SCRIPT FOR FM-DX-WEBSERVER (V1.2)           ///
 ///                                                      ///
-///  by nuscarrick            last update: 17.08.2026    ///
+///  by nuscarrick            last update: 09.12.2026    ///
 ///                                                      ///
 
 ///  https://github.com/nuscarrick/LiveMap               ///
@@ -34,7 +34,7 @@ const updateInfo = true; 			// Enable or disable version check
     let iframeLeft = parseInt(localStorage.getItem('iframeLeft')) || 10;
     let iframeTop = parseInt(localStorage.getItem('iframeTop')) || 10;
 
-    const plugin_version = '1.1';
+    const plugin_version = '1.2';
 
     let lastPicode = null;
     let lastFreq = null;
