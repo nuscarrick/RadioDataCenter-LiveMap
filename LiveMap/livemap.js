@@ -27,8 +27,11 @@ const updateInfo = true; 			// Enable or disable version check
     }
 
     // Define iframe size and position variables
-    let iframeWidth = parseInt(localStorage.getItem('iframeWidth')) || 600;
-    let iframeHeight = parseInt(localStorage.getItem('iframeHeight')) || 650;
+    // Smallest panel the header, radius bar and station list are laid out for.
+    const MIN_PANEL_WIDTH = 310;
+    const MIN_PANEL_HEIGHT = 250;
+    let iframeWidth = Math.max(parseInt(localStorage.getItem('iframeWidth')) || 600, MIN_PANEL_WIDTH);
+    let iframeHeight = Math.max(parseInt(localStorage.getItem('iframeHeight')) || 650, MIN_PANEL_HEIGHT);
     let iframeLeft = parseInt(localStorage.getItem('iframeLeft')) || 10;
     let iframeTop = parseInt(localStorage.getItem('iframeTop')) || 10;
 
@@ -1807,6 +1810,7 @@ function receiveGPS() {;
             e.preventDefault();
             startX = e.clientX;
             startY = e.clientY;
+            setMapPointerEvents(false);
             document.onmousemove = onMouseMove;
             document.onmouseup = onMouseUp;
         }
@@ -1851,6 +1855,7 @@ function receiveGPS() {;
         localStorage.setItem('iframeTop', element.style.top);
         document.onmousemove = null;
         document.onmouseup = null;
+        setMapPointerEvents(true);
     }
 }
 
@@ -1879,16 +1884,27 @@ function receiveGPS() {;
 
         resizer.addEventListener('mousedown', initResize);
 
+        // Size from where the drag started (the button sits inside the corner, so the old
+        // "pointer minus panel edge" jumped on the first move), limited to the minimum size and
+        // to the browser window.
+        let startX = 0, startY = 0, startWidth = 0, startHeight = 0;
+
         function initResize(e) {
             e.preventDefault();
+            startX = e.clientX;
+            startY = e.clientY;
+            startWidth = element.offsetWidth;
+            startHeight = element.offsetHeight;
+            setMapPointerEvents(false);
             window.addEventListener('mousemove', resize);
             window.addEventListener('mouseup', stopResize);
         }
 
         function resize(e) {
-            const newWidth = e.clientX - element.getBoundingClientRect().left;
-            const newHeight = e.clientY - element.getBoundingClientRect().top;
-            if (newWidth > 100 && newHeight > 100) {
+            const rect = element.getBoundingClientRect();
+            const newWidth = Math.round(Math.min(Math.max(startWidth + e.clientX - startX, MIN_PANEL_WIDTH), window.innerWidth - rect.left));
+            const newHeight = Math.round(Math.min(Math.max(startHeight + e.clientY - startY, MIN_PANEL_HEIGHT), window.innerHeight - rect.top));
+            {
                 element.style.width = newWidth + 'px';
                 element.style.height = newHeight + 'px';
                 // Note: the iframe itself does not need manual width/height here —
@@ -1912,7 +1928,18 @@ function receiveGPS() {;
             iframeHeight = newHeight;
             window.removeEventListener('mousemove', resize);
             window.removeEventListener('mouseup', stopResize);
+            setMapPointerEvents(true);
         }
+    }
+
+    // While the panel is dragged or resized the map iframe must not take the mouse: over the
+    // iframe, mousemove and mouseup go to the map's own document, so the resize stalled and,
+    // released over the map, kept following the mouse afterwards.
+    function setMapPointerEvents(enabled) {
+        document.querySelectorAll('#movableDiv iframe').forEach(frame => {
+            frame.style.pointerEvents = enabled ? '' : 'none';
+        });
+        document.body.style.userSelect = enabled ? '' : 'none';
     }
 
  function createButton(buttonId) {
