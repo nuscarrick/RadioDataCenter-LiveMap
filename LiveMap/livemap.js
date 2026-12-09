@@ -1451,7 +1451,11 @@ function receiveGPS() {;
                     // heights only work when the full ancestor chain has an explicit
                     // height), which left the map blank when only width/height:100%
                     // was set on #osmMap without sizing its ancestors first.
-                    '<style>html,body{margin:0;padding:0;height:100%;}#osmMap{width:100% !important;height:100% !important;margin:0 !important;}</style>' +
+                    // FMLIST's #osmMap also carries an inline 1px border: with width/height 100%
+                    // it overflowed by 2px each way, so the iframe showed scrollbars at the right
+                    // and bottom. border-box + no border + overflow:hidden keep the map exactly the
+                    // size of the iframe.
+                    '<style>html,body{margin:0;padding:0;height:100%;overflow:hidden !important;}#osmMap{box-sizing:border-box !important;border:0 !important;width:100% !important;height:100% !important;margin:0 !important;}.leaflet-bottom.leaflet-left{left:40px !important;}.leaflet-bottom.leaflet-right{right:40px !important;}</style>' +
 
                     '</head>' +
 
