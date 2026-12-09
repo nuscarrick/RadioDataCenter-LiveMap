@@ -11,8 +11,9 @@
       "openFrequencyList": "frekans listesini aç",
       "toggleActualPreviousFrequency": "Mevcut frekans / önceki frekans arasında geçiş  |  Kapatmak/açmak için basılı tutun",
       "resizeWindow": "Pencereyi Yeniden Boyutlandır",
-      "headerTitle": "Başlık",
+      "headerTitle": "Canlı Harita",
       "tuneToFrequency": "Bu frekansa geç",
+      "stationFromLocation": "{station}, {location}",
       "radiusNone": "YOK"
     }
   }

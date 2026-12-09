@@ -11,8 +11,9 @@
       "openFrequencyList": "open frequency list",
       "toggleActualPreviousFrequency": "Toggle actual frequency - previous frequency  |  Hold longer for deactivating/activating",
       "resizeWindow": "Resize Window",
-      "headerTitle": "Header Title",
+      "headerTitle": "Live Map",
       "tuneToFrequency": "Tune to this frequency",
+      "stationFromLocation": "{station} from {location}",
       "radiusNone": "NONE"
     }
   }

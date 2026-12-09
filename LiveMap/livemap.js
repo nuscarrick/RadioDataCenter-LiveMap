@@ -1678,7 +1678,7 @@ function receiveGPS() {;
                     const existingTitleSpan = existingHeader.querySelector('.livemap-header-title');
                     const titleHTML = !stationid
                         ? `${freq} MHz | ${picode}`
-                        : `${freq} MHz | ${picode} | ${station} from ${city} [${itu}] [${distance} km]`;
+                        : `${freq} MHz | ${picode} | ${t('plugin.livemapPlugin.stationFromLocation', '{station} from {location}').replace('{station}', station).replace('{location}', city)}${itu ? ` [${itu}]` : ''} [${distance} km]`; // no empty [] when the country code is missing
                     if (existingTitleSpan) {
                         existingTitleSpan.innerHTML = titleHTML;
                     } else {
