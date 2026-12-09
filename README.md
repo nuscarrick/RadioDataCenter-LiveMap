@@ -13,6 +13,7 @@ This plugin displays the detected and neighboring broadcast stations in real tim
 - Click a frequency in the station list to tune there (when you may tune that frequency)
 - Interface texts in the locale files (LiveMap/locales/en.json, tr.json)
 - No request to FMLIST per tuner message; PSTRotator control removed
+- Station list ready for FMLIST's fxlist.php (all transmissions from the location with a PI, stations on the frequency within the radius without one); until it exists the list uses fxdetails2.php as before
 
 ## Installation notes:
 
