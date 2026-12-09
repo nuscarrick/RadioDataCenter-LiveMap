@@ -1486,6 +1486,12 @@ function receiveGPS() {;
 		
         if (!LiveMapActive) return;
 
+        // Called for every tuner message (several per second). Without this early return each call
+        // sent a PI check to FMLIST (~10 requests/s per open map) before finding out nothing changed.
+        const somethingChanged = freq === '0.0' || (picode !== '?' && picode !== lastPicode) || (freq !== lastFreq)
+            || (stationid && stationid !== lastStationId) || (radius !== lastRadius);
+        if (!somethingChanged) return;
+
         // Handle Latitude and Longitude assignment
         if (typeof Latitude === 'undefined' || typeof Longitude === 'undefined') {
             LAT = localStorage.getItem('qthLatitude') || '0';
