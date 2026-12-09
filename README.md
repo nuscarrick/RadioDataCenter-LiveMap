@@ -25,7 +25,8 @@ On FMSCAN tuners the plugin is deployed by the tuner repository (fm-dx-webserver
 The following variables can be changed in the header of the script:
 
     ConsoleDebug = false;        // Activate/Deactivate console output
-    const updateInfo = true;     // Enable or disable version check
+
+There is no update check: on FMSCAN tuners new versions come with the tuner repository.
 
 ## Important notes:
 

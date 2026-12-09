@@ -14,7 +14,6 @@
 ///  This plugin only works from web server version 1.3.5 !!!
 
 let ConsoleDebug = false; 			// Activate/Deactivate console output
-const updateInfo = true; 			// Enable or disable version check
 
 ////////////////////////////////////////////////////////////
 
@@ -51,12 +50,7 @@ const updateInfo = true; 			// Enable or disable version check
     let Latitude;
     let Longitude;
     let ws;
-    let isTuneAuthenticated;
 
-    const plugin_path = 'https://raw.githubusercontent.com/nuscarrick/RadioDataCenter-LiveMap/';
-    const plugin_JSfile = 'main/LiveMap/livemap.js'
-    const plugin_name = 'Livemap';
-    const PluginUpdateKey = `${plugin_name}_lastUpdateNotification`; // Unique key for localStorage
 	
     const currentURL = new URL(window.location.href);
     const WebserverURL = currentURL.hostname;
@@ -383,83 +377,6 @@ body {
 
     // --- Audio Stream Functions removed (feature no longer used) ---
 
-	// Function to check if the notification was shown today
-  function shouldShowNotification() {
-    const lastNotificationDate = localStorage.getItem(PluginUpdateKey);
-    const today = new Date().toISOString().split('T')[0]; // Get current date in YYYY-MM-DD format
-
-    if (lastNotificationDate === today) {
-      return false; // Notification already shown today
-    }
-    // Update the date in localStorage to today
-    localStorage.setItem(PluginUpdateKey, today);
-    return true;
-  }
-
-  // Function to check plugin version
-  function checkplugin_version() {
-    // Fetch and evaluate the plugin script
-    fetch(`${plugin_path}${plugin_JSfile}`)
-      .then(response => response.text())
-      .then(script => {
-        // Search for plugin_version in the external script
-        const plugin_versionMatch = script.match(/const plugin_version = '([\d.]+[a-z]*)?';/);
-        if (!plugin_versionMatch) {
-          console.error(`${plugin_name}: Plugin version could not be found`);
-          return;
-        }
-
-        const externalplugin_version = plugin_versionMatch[1];
-
-        // Function to compare versions
-		function compareVersions(local, remote) {
-			const parseVersion = (version) =>
-				version.split(/(\d+|[a-z]+)/i).filter(Boolean).map((part) => (isNaN(part) ? part : parseInt(part, 10)));
-
-			const localParts = parseVersion(local);
-			const remoteParts = parseVersion(remote);
-
-			for (let i = 0; i < Math.max(localParts.length, remoteParts.length); i++) {
-				const localPart = localParts[i] || 0; // Default to 0 if part is missing
-				const remotePart = remoteParts[i] || 0;
-
-				if (typeof localPart === 'number' && typeof remotePart === 'number') {
-					if (localPart > remotePart) return 1;
-					if (localPart < remotePart) return -1;
-				} else if (typeof localPart === 'string' && typeof remotePart === 'string') {
-					// Lexicographical comparison for strings
-					if (localPart > remotePart) return 1;
-					if (localPart < remotePart) return -1;
-				} else {
-					// Numeric parts are "less than" string parts (e.g., `3.5` < `3.5a`)
-					return typeof localPart === 'number' ? -1 : 1;
-				}
-			}
-
-			return 0; // Versions are equal
-		}
-
-
-        // Check version and show notification if needed
-        const comparisonResult = compareVersions(plugin_version, externalplugin_version);
-        if (comparisonResult === 1) {
-          // Local version is newer than the external version
-          console.log(`${plugin_name}: The local version is newer than the plugin version.`);
-        } else if (comparisonResult === -1) {
-          // External version is newer and notification should be shown
-          if (shouldShowNotification()) {
-            console.log(`${plugin_name}: Plugin update available: ${plugin_version} -> ${externalplugin_version}`);
-			sendToast(t('toast.warningImportant'), `${plugin_name}`, `${t('plugin.updateAvailable')}:<br>${plugin_version} -> ${externalplugin_version}`, false, false);
-          }
-        } else {
-          // Versions are the same
-          console.log(`${plugin_name}: The local version matches the plugin version.`);
-        }
-      })
-      .catch(error => {
-        console.error(`${plugin_name}: Error fetching the plugin script:`, error);
-      });
-	}
 
 	
 function addDragFunctionalityToWrapper() {
@@ -2064,33 +1981,9 @@ function receiveGPS() {;
 createButton('LIVEMAP-on-off');
 
 
-	// Function to check if the user is logged in as an administrator
-    function checkAdminMode() {
-        const bodyText = document.body.textContent || document.body.innerText;
-        const compareText1 = t('plugin.loggedInAsAdministrator');
-        const compareText2 = t('menu.loggedAsAdmin');
-        const compareText3 = t('plugin.loggedInCanControlReceiver');
-        isAdminLoggedIn = bodyText.includes(compareText1) || bodyText.includes(`${compareText2}.`);
-        isTuneLoggedIn = bodyText.includes(compareText3);
-
-        if (isAdminLoggedIn) {
-            debugLog('LiveMap: admin mode found.');
-            isTuneAuthenticated = true;
-        } else if (isTuneLoggedIn) {
-            debugLog('LiveMap: tune mode found.');
-            isTuneAuthenticated = true;
-        }
-    }
 
     setupWebSocket(); // Load WebSocket
-	checkAdminMode(); // Check admin mode
 	receiveGPS();
 
-	setTimeout(() => {
-	// Execute the plugin version check if updateInfo is true and admin ist logged on
-	if (updateInfo && isTuneAuthenticated) {
-		checkplugin_version();
-		}
-	}, 200);
 	
 })();
