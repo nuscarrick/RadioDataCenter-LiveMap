@@ -532,8 +532,6 @@ function addDragFunctionalityToWrapper() {
     }
 }
 
-addDragFunctionalityToWrapper();
-
 function initializeWrapperPosition() {
     const wrapper = document.getElementById('wrapper');
     const panel = document.querySelector('.panel-100-real');
@@ -568,13 +566,6 @@ function initializeWrapperPosition() {
 
 initializeWrapperPosition();
 
-	// Call the initialization and drag functionality setup
-	document.addEventListener('DOMContentLoaded', () => {
-		setTimeout(() => {
-			addDragFunctionalityToWrapper();
-		}, 1500); // Wait 1500 ms before calling the functions
-	});
-	
     // Function to create the toggle button
     function createToggleButton() {
         const toggleButton = document.createElement('div');
@@ -2126,7 +2117,6 @@ function receiveGPS() {;
                       iframeContainer.addEventListener("animationend", function handler() {
                         document.body.removeChild(iframeContainer);
                         iframeContainer = null;
-                        iframeContainer.removeEventListener("animationend", handler);
                       });
                     }
                   }
@@ -2138,6 +2128,10 @@ function receiveGPS() {;
             $pluginButton.on("mouseleave", function() {
               clearTimeout(clickTimeout);
             });
+
+            // Bind the wrapper drag once, now that the button is in the DOM (upstream 2.6d fix:
+            // it was bound immediately and again 1.5 s after DOMContentLoaded).
+            addDragFunctionalityToWrapper();
 
             // Once the button is found and set up, disconnect the buttonObserver
             buttonObserver.disconnect();
