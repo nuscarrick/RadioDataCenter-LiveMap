@@ -925,6 +925,30 @@ function isCacheExpired(cachedAt) {
 }
 
 // LM-004: Main function with cache mechanism using fxdetails2.php API
+// Whether this user may tune to freq (MHz). Same rule as the tuner page's tuneTo() (web/js/api.js):
+// an assigned-frequency list limits tuning to it, no list means the whole band.
+function assignedFrequencyList() {
+    try {
+        if (window.fmscanPresets) return window.fmscanPresets.getState().assignedFrequencies || [];
+        return JSON.parse(localStorage.getItem('assignedFrequencies')) || [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function canTuneTo(freq) {
+    const assigned = assignedFrequencyList();
+    return assigned.length === 0 || assigned.some(f => Math.abs(parseFloat(f) - freq) < 0.001);
+}
+
+function tuneToStation(freq) {
+    if (!canTuneTo(freq)) return;
+    if (typeof window.socket === 'undefined' || window.socket.readyState !== WebSocket.OPEN) return;
+    const command = `T${Math.round(freq * 1000)}`;
+    window.socket.send(command);
+    debugLog('WebSocket sending:', command);
+}
+
 async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon, stationid, pol, foundPI) {
 
     try {
@@ -1243,6 +1267,21 @@ function receiveGPS() {;
 				freqCell.style.overflow = 'hidden';
 				freqCell.style.whiteSpace = 'nowrap';
 				freqCell.style.textOverflow = 'ellipsis';
+				// Click the frequency to tune there (as in the original plugin), only when this user
+				// may tune it: no assigned list means the whole band. The tuner checks it again.
+				if (canTuneTo(stationFreq)) {
+					freqCell.style.cursor = 'pointer';
+					freqCell.title = t('plugin.livemapPlugin.tuneToFrequency');
+					freqCell.addEventListener('mouseover', () => {
+						freqCell.style.textDecoration = 'underline';
+						freqCell.style.color = 'var(--livemap-accent)';
+					});
+					freqCell.addEventListener('mouseout', () => {
+						freqCell.style.textDecoration = 'none';
+						freqCell.style.color = 'var(--livemap-text)';
+					});
+					freqCell.addEventListener('click', () => tuneToStation(stationFreq));
+				}
 				row.appendChild(freqCell);
 
 				const piCell = document.createElement('td');

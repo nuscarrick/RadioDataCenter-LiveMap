@@ -12,6 +12,7 @@
       "toggleActualPreviousFrequency": "Toggle actual frequency - previous frequency  |  Hold longer for deactivating/activating",
       "resizeWindow": "Resize Window",
       "headerTitle": "Header Title",
+      "tuneToFrequency": "Tune to this frequency",
       "radiusNone": "NONE"
     }
   }
