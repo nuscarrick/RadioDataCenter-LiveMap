@@ -213,6 +213,9 @@ body {
         display: flex;
         flex-direction: column;
         box-sizing: border-box;
+        /* Lets the radius bar react to the panel's own width (it is resizable). */
+        container-type: inline-size;
+        container-name: livemap;
         /* LM-FIX: Match the table/list view's rounded-corner radius (15px) on the
            top corners of the card. #movableDiv is the outermost card element and
            uses overflow:hidden to clip all children (header, radius bar, map
@@ -278,8 +281,11 @@ body {
         overflow: hidden;
         background-color: var(--livemap-bg-secondary);
         color: var(--livemap-text);
-        padding: 10px 20px;
-        gap: 32px;
+        padding: 10px clamp(10px, 3%, 20px);
+        /* One line at any panel width: the gap shrinks with the panel (a % gap follows the
+           bar's width) from 32px down to 8px. */
+        flex-wrap: nowrap;
+        gap: clamp(8px, 4%, 32px);
         z-index: 1000;
         box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     }
@@ -288,6 +294,8 @@ body {
     #radiusBar .radius-option {
         display: flex;
         align-items: center;
+        flex: 0 0 auto;
+        white-space: nowrap;
         gap: 6px;
         cursor: pointer;
         user-select: none;
@@ -308,6 +316,37 @@ body {
         text-transform: uppercase;
         letter-spacing: 0.5px;
         cursor: pointer;
+    }
+
+    /* Station list in a narrow panel: drop the location first, then the distance, and tighten
+       the padding, so the list fits down to the panel's minimum width (310px). The cells set
+       their sizes inline, hence !important. */
+    @container livemaplist (max-width: 500px) {
+        .lm-col-city { display: none !important; }
+    }
+    @container livemaplist (max-width: 380px) {
+        .lm-col-dist { display: none !important; }
+        .lm-col-freq, .lm-col-pi { padding-right: 10px !important; width: auto !important; }
+        .lm-col-station { width: auto !important; max-width: none !important; }
+    }
+
+    /* Narrow panel: smaller labels and tighter spacing keep all five options on one line
+       down to about 310px. */
+    @container livemap (max-width: 460px) {
+        #radiusBar .radius-option {
+            gap: 4px;
+        }
+        #radiusBar .radius-option label {
+            font-size: 11px;
+            letter-spacing: 0;
+        }
+        #radiusBar .radius-option input[type="radio"] {
+            width: 12px;
+            height: 12px;
+        }
+    }
+    @container livemap (max-width: 380px) {
+        #radiusBar .lm-radius-unit { display: none; }
     }
 
 
@@ -755,11 +794,11 @@ initializeWrapperPosition();
 
     // Radius options offered by the radius selector bar, in display order.
     const RADIUS_OPTIONS = [
-        { value: '50', label: '50 KM' },
-        { value: '100', label: '100 KM' },
-        { value: '250', label: '250 KM' },
-        { value: '500', label: '500 KM' },
-        { value: 'none', label: 'NONE' }
+        { value: '50', label: '50', unit: 'KM' },
+        { value: '100', label: '100', unit: 'KM' },
+        { value: '250', label: '250', unit: 'KM' },
+        { value: '500', label: '500', unit: 'KM' },
+        { value: 'none', label: t('plugin.livemapPlugin.radiusNone', 'NONE') }
     ];
 
     // Re-trigger a map reload using the most recently known station/frequency values,
@@ -799,6 +838,13 @@ initializeWrapperPosition();
             const label = document.createElement('label');
             label.htmlFor = input.id;
             label.textContent = option.label;
+            if (option.unit) {
+                // Own span, so a very narrow panel can drop the unit (CSS .lm-radius-unit).
+                const unit = document.createElement('span');
+                unit.className = 'lm-radius-unit';
+                unit.textContent = ` ${option.unit}`;
+                label.appendChild(unit);
+            }
 
             wrapper.appendChild(input);
             wrapper.appendChild(label);
@@ -1096,6 +1142,11 @@ function receiveGPS() {;
 	           stationListContainer.style.overflowY = 'scroll';
 	           stationListContainer.style.visibility = 'visible';
 	           stationListContainer.style.boxShadow = '0 4px 6px rgba(0, 0, 0, 0.3)';
+	           // Width includes the padding, so the list is exactly as wide as the map panel; the
+	           // container lets the table drop columns when the panel is narrow (CSS @container livemaplist).
+	           stationListContainer.style.boxSizing = 'border-box';
+	           stationListContainer.style.containerType = 'inline-size';
+	           stationListContainer.style.containerName = 'livemaplist';
 	           document.body.appendChild(stationListContainer);
 	       } else {
 	           stationListContainer.style.left = `${iframeContainer.offsetLeft}px`;
@@ -1182,6 +1233,7 @@ function receiveGPS() {;
 
 				const freqCell = document.createElement('td');
 				freqCell.innerText = `${stationFreq.toFixed(2)} MHz`;
+				freqCell.classList.add('lm-col-freq');
 				freqCell.style.maxWidth = '100px';
 				freqCell.style.width = '100px';
 				freqCell.style.paddingLeft = '5px';
@@ -1197,6 +1249,7 @@ function receiveGPS() {;
 				if (stationPi) {
 					piCell.innerText = stationPi;
 				}
+				piCell.classList.add('lm-col-pi');
 				piCell.style.maxWidth = '70px';
 				piCell.style.width = '70px';
 				piCell.style.paddingLeft = '5px';
@@ -1210,6 +1263,7 @@ function receiveGPS() {;
 
 				const stationCell = document.createElement('td');
 				stationCell.innerText = station;
+				stationCell.classList.add('lm-col-station');
 				stationCell.style.maxWidth = '160px';
 				stationCell.style.width = '160px';
 				stationCell.style.paddingLeft = '5px';
@@ -1253,6 +1307,7 @@ function receiveGPS() {;
 
 				const cityCell = document.createElement('td');
 				cityCell.innerText = itu ? `${city} [${itu}]` : city;
+				cityCell.classList.add('lm-col-city');
 				cityCell.style.maxWidth = '160px';
 				cityCell.style.width = '160px';
 				cityCell.style.paddingLeft = '5px';
@@ -1268,6 +1323,7 @@ function receiveGPS() {;
 				if (dist !== undefined && dist !== null) {
 					const distCell = document.createElement('td');
 					distCell.innerText = `${Math.round(dist)} km`;
+					distCell.classList.add('lm-col-dist');
 					distCell.style.maxWidth = '80px';
 					distCell.style.width = '80px';
 					distCell.style.paddingLeft = '5px';

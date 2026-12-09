@@ -11,7 +11,8 @@
       "openFrequencyList": "open frequency list",
       "toggleActualPreviousFrequency": "Toggle actual frequency - previous frequency  |  Hold longer for deactivating/activating",
       "resizeWindow": "Resize Window",
-      "headerTitle": "Header Title"
+      "headerTitle": "Header Title",
+      "radiusNone": "NONE"
     }
   }
 }
