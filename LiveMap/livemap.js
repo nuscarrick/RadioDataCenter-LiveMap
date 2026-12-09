@@ -75,6 +75,8 @@ const updateInfo = true; 			// Enable or disable version check
     --livemap-bg-secondary: #34495e;    /* Lighter bluish */
     --livemap-bg-tertiary: #1a252f;     /* Darkest bluish */
     --livemap-accent: #3498db;          /* Bright blue accent */
+    --livemap-list-toggle: #e74c3c;     /* Red: bottom-left button that shows/hides the station list */
+    --livemap-list-toggle-hover: #c0392b;
     --livemap-text: #ecf0f1;            /* Light text */
     --livemap-text-muted: #95a5a6;      /* Muted text */
     --livemap-border: #1a252f;          /* Dark border */
@@ -112,6 +114,41 @@ const updateInfo = true; 			// Enable or disable version check
 .tooltip2 {
     display: inline-block;
     cursor: pointer;
+}
+
+/* The two corner buttons over the map (station list, resize): big enough to see and hit,
+   with an icon so they read as buttons. */
+.livemap-corner-button {
+    position: absolute !important;
+    bottom: 8px;
+    width: 28px;
+    height: 28px;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 14px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    z-index: 1000;
+    transition: background-color 0.3s ease, transform 0.15s ease;
+}
+.livemap-corner-button:hover {
+    transform: scale(1.08);
+}
+/* The resize button sits at the right edge: end its tooltip at the button, so a narrow panel
+   (overflow: hidden) does not cut it off on the left. */
+.livemap-corner-button.tooltip1::after {
+    right: 0;
+    bottom: calc(100% + 6px);
+    transform: none;
+}
+/* The list button sits at the panel's left edge: start its tooltip at the button instead of
+   shifting it left, where the panel (overflow: hidden) cut it off. */
+.livemap-corner-button.tooltip2::after {
+    left: 0;
+    bottom: calc(100% + 6px);
+    transform: none;
 }
 
 .tooltip2::after {
@@ -499,19 +536,20 @@ initializeWrapperPosition();
     // Function to create the toggle button
     function createToggleButton() {
         const toggleButton = document.createElement('div');
-        toggleButton.classList.add('tooltip2'); // Klasse hinzufügen
+        toggleButton.classList.add('tooltip2', 'livemap-corner-button'); // Klasse hinzufügen
         toggleButton.setAttribute('data-tooltip', t('plugin.livemapPlugin.toggleStationList'));
-        toggleButton.style.width = '10px';
-        toggleButton.style.height = '10px';
-        toggleButton.style.backgroundColor = 'var(--livemap-accent)';
-        toggleButton.style.position = 'absolute';
-        toggleButton.style.bottom = '0px';
-        toggleButton.style.left = '0px';
+        toggleButton.setAttribute('role', 'button');
+        toggleButton.setAttribute('aria-label', t('plugin.livemapPlugin.toggleStationList'));
+        toggleButton.innerHTML = '<i class="fa-solid fa-list" aria-hidden="true"></i>';
+        toggleButton.style.backgroundColor = 'var(--livemap-list-toggle)';
+        toggleButton.style.left = '8px';
         toggleButton.style.cursor = 'pointer';
-        toggleButton.style.zIndex = '1000';
-        toggleButton.style.borderRadius = '0';
-
-        toggleButton.style.transition = 'background-color 0.3s ease';
+        toggleButton.addEventListener('mouseenter', () => {
+            toggleButton.style.backgroundColor = 'var(--livemap-list-toggle-hover)';
+        });
+        toggleButton.addEventListener('mouseleave', () => {
+            toggleButton.style.backgroundColor = 'var(--livemap-list-toggle)';
+        });
 
         // Add the toggle functionality
         toggleButton.onclick = () => {
@@ -1763,7 +1801,9 @@ function receiveGPS() {;
     let offsetX = 0, offsetY = 0, startX = 0, startY = 0;
 
     element.onmousedown = function(e) {
-        if (e.target.id !== 'resizer') {
+        // closest(): the corner buttons now hold an icon, which is the click target; checking only
+        // the id let a press on the resize icon start a panel drag too.
+        if (!e.target.closest('#resizer, .livemap-corner-button')) {
             e.preventDefault();
             startX = e.clientX;
             startY = e.clientY;
@@ -1819,19 +1859,14 @@ function receiveGPS() {;
     function addResizeFunctionality(element) {
         const resizer = document.createElement('div');
         resizer.id = 'resizer';
-        resizer.classList.add('tooltip1'); // Klasse hinzufügen
+        resizer.classList.add('tooltip1', 'livemap-corner-button'); // Klasse hinzufügen
         resizer.setAttribute('data-tooltip', t('plugin.livemapPlugin.resizeWindow'));
-        resizer.style.width = '10px';
-        resizer.style.height = '10px';
+        resizer.setAttribute('aria-label', t('plugin.livemapPlugin.resizeWindow'));
+        // Diagonal arrows (top-left / bottom-right), like the drag direction.
+        resizer.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center" style="transform: rotate(90deg);" aria-hidden="true"></i>';
         resizer.style.background = 'var(--livemap-accent)';
         resizer.style.cursor = 'nwse-resize';
-        resizer.style.position = 'absolute';
-        resizer.style.right = '0';
-        resizer.style.bottom = '0';
-        resizer.style.zIndex = '1000';
-        resizer.style.borderRadius = '0';
-
-        resizer.style.transition = 'background-color 0.3s ease';
+        resizer.style.right = '8px';
         element.appendChild(resizer);
         
         resizer.addEventListener('mouseenter', () => {
