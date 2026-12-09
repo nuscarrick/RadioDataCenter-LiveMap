@@ -4,9 +4,6 @@
     "showOnMap": "Haritada Göster",
     "livemapPlugin": {
       "toggleStationList": "İstasyon Listesini Aç/Kapat",
-      "turnTheRotorTo": "Rotor yönü:",
-      "mustBeAuthenticated": "PSTRotator özelliğini kullanabilmek için yönetici olarak oturum açmanız gerekmektedir!",
-      "degrees": "derece",
       "openTransmitterLocationOn": "fmscan.org üzerinde verici konumunu göster",
       "openFrequencyList": "frekans listesini aç",
       "toggleActualPreviousFrequency": "Mevcut frekans / önceki frekans arasında geçiş  |  Kapatmak/açmak için basılı tutun",

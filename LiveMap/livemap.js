@@ -14,7 +14,6 @@
 ///  This plugin only works from web server version 1.3.5 !!!
 
 let ConsoleDebug = false; 			// Activate/Deactivate console output
-const PSTRotatorFunctions = false; 	// If you use the PSTRotator plugin, you can activate the control here (default = false)
 const updateInfo = true; 			// Enable or disable version check
 
 ////////////////////////////////////////////////////////////
@@ -53,7 +52,6 @@ const updateInfo = true; 			// Enable or disable version check
     let Longitude;
     let ws;
     let isTuneAuthenticated;
-    let ipAddress;
 
     const plugin_path = 'https://raw.githubusercontent.com/nuscarrick/RadioDataCenter-LiveMap/';
     const plugin_JSfile = 'main/LiveMap/livemap.js'
@@ -463,17 +461,6 @@ body {
       });
 	}
 
-    // Function to fetch the client's IP address
-    async function fetchIpAddress() {
-        try {
-            const response = await fetch('https://api.ipify.org?format=json');
-            const data = await response.json();
-            return data.ip;
-        } catch (error) {
-            console.error('Failed to fetch IP address:', error);
-            return 'unknown'; // Fallback value
-        }
-    }
 	
 function addDragFunctionalityToWrapper() {
     const wrapper = document.getElementById('wrapper');
@@ -1062,76 +1049,10 @@ function receiveGPS() {;
 		}
 	});
 
-	} else if (ws.readyState === WebSocket.OPEN) {
-        sendMessage(azimuth); // Send the message if the connection is already open
-    } else {
-        console.error('WebSocket is not open. Current state:', ws.readyState);
-    }
+	}
 };
 	
 
-	async function sendRotorPosition(azimuth) {
-    let ipAddress = await fetchIpAddress();
-
-    // Check if the WebSocket connection exists
-    if (!ws || ws.readyState === WebSocket.CLOSED) {
-        console.log('Creating a new WebSocket connection...');
-        ws = new WebSocket(WEBSOCKET_URL);
-
-        // Add event listeners for WebSocket events
-        ws.addEventListener('open', function () {
-            console.log('WebSocket connection established.');
-            sendMessage(azimuth); // Send the message when the connection is open
-        });
-
-        ws.addEventListener('error', function (error) {
-            console.error('WebSocket error:', error);
-        });
-
-        ws.addEventListener('close', function () {
-            console.log('WebSocket connection closed.');
-            ws = null; // Clear the WebSocket reference when closed
-        });
-
-        // Add event listener to receive data
-        ws.addEventListener('message', function (event) {
-            try {
-                // Parse the received data
-                const parsedData = JSON.parse(event.data);
-
-                // Check if the dataset is of type GPS
-                if (parsedData.type === "GPS" && parsedData.value) {
-                    const gpsData = parsedData.value;
-                    const { status, time, lat, lon, alt, mode } = gpsData;
-
-                    if (status === "active") {
-                        Latitude = parseFloat(lat);
-                        Longitude = parseFloat(lon);
-                        console.log('Updated GPS Coordinates:', { Latitude, Longitude });
-                    }
-                }
-            } catch (error) {
-                logError("Error processing WebSocket data:", error);
-            }
-        });
-    } else if (ws.readyState === WebSocket.OPEN) {
-        sendMessage(azimuth); // Send the message if the connection is already open
-    } else {
-        console.error('WebSocket is not open. Current state:', ws.readyState);
-    }
-
-    // Function to send the message
-    function sendMessage(azimuth) {
-        const message = JSON.stringify({
-            type: 'Rotor',
-            value: azimuth.toString(),
-            lock: isTuneAuthenticated,
-            source: ipAddress
-        });
-        ws.send(message);
-        console.log('Sent position:', message);
-    }
-}
 
 
 
@@ -1303,35 +1224,6 @@ function receiveGPS() {;
 				stationCell.style.overflow = 'hidden';
 				stationCell.style.whiteSpace = 'nowrap';
 				stationCell.style.textOverflow = 'ellipsis';
-
-				if	(PSTRotatorFunctions && azim) {
-					// LM-004: Use azimuth from API if available
-				      stationCell.title = `${t('plugin.livemapPlugin.turnTheRotorTo')} ${city}${itu ? ' [' + itu + ']' : ''} (${azim}°)`;
-					stationCell.style.cursor = 'pointer';
-
-					stationCell.addEventListener('mouseover', () => {
-						stationCell.style.textDecoration = 'underline';
-						stationCell.style.color = 'var(--livemap-accent)';
-					});
-				
-					stationCell.addEventListener('mouseout', () => {
-						stationCell.style.textDecoration = 'none';
-						stationCell.style.color = 'var(--livemap-text)';
-					});
-
-					stationCell.addEventListener('click', () => {
-	
-						if (!isTuneAuthenticated) {
-							sendToast('warning', t('plugin.livemap'), t('plugin.livemapPlugin.mustBeAuthenticated'), false, false);
-						return;
-						}
-	
-						// LM-004: Use azimuth from API
-						sendToast('info', t('plugin.livemap'), `${t('plugin.livemapPlugin.turnTheRotorTo')} ${azim} ${t('plugin.livemapPlugin.degrees')}`, false, false);
-						sendRotorPosition(azim);
-					});
-
-				}
 
 				row.appendChild(stationCell);
 
@@ -2182,10 +2074,10 @@ createButton('LIVEMAP-on-off');
         isTuneLoggedIn = bodyText.includes(compareText3);
 
         if (isAdminLoggedIn) {
-            console.log(`Admin mode found. PSTRotator Plugin Authentication successful.`);
+            debugLog('LiveMap: admin mode found.');
             isTuneAuthenticated = true;
         } else if (isTuneLoggedIn) {
-            console.log(`Tune mode found. PSTRotator Plugin Authentication successful.`);
+            debugLog('LiveMap: tune mode found.');
             isTuneAuthenticated = true;
         }
     }
