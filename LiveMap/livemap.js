@@ -2,10 +2,11 @@
 
 ////////////////////////////////////////////////////////////
 ///                                                      ///
-///  LIVEMAP SCRIPT FOR FM-DX-WEBSERVER (V1.0)           ///
+///  LIVEMAP SCRIPT FOR FM-DX-WEBSERVER (V1.1)           ///
 ///                                                      ///
-///  by nuscarrick            last update: 01.06.26      ///
+///  by nuscarrick            last update: 17.08.2026    ///
 ///                                                      ///
+
 ///  https://github.com/nuscarrick/LiveMap               ///
 ///                                                      ///
 ////////////////////////////////////////////////////////////
@@ -31,10 +32,13 @@ const updateInfo = true; 			// Enable or disable version check
     let iframeLeft = parseInt(localStorage.getItem('iframeLeft')) || 10;
     let iframeTop = parseInt(localStorage.getItem('iframeTop')) || 10;
 
-    const plugin_version = '1.0';
+    const plugin_version = '1.1';
+
     let lastPicode = null;
     let lastFreq = null;
     let lastStationId = null;
+    let lastRadius = null;
+
     let websocket;
     let iframeContainer = null;
     let LiveMapActive = false;
@@ -75,7 +79,9 @@ const updateInfo = true; 			// Enable or disable version check
     --livemap-text-muted: #95a5a6;      /* Muted text */
     --livemap-border: #1a252f;          /* Dark border */
     --livemap-hover: #2980b9;           /* Hover state */
+    --livemap-radius-label: #3498db;    /* Blue label text for radius selector bar */
 }
+
 
 .tooltip1 {
     display: inline-block;
@@ -166,11 +172,17 @@ body {
     #movableDiv {
         display: flex;
         flex-direction: column;
+        box-sizing: border-box;
+        /* LM-FIX: Match the table/list view's rounded-corner radius (15px) on the
+           top corners of the card. #movableDiv is the outermost card element and
+           uses overflow:hidden to clip all children (header, radius bar, map
+           area) to these rounded corners - this is the single source of
+           rounding, matching the approach used in the original plugin
+           (livemap_original.js) where the parent alone defines the radius. */
         border-radius: 15px 15px 0 0;
         position: fixed;
         cursor: move;
         overflow: hidden;
-        justify-content: space-between;
         width: ${iframeWidth}px;
         height: ${iframeHeight}px;
         left: ${iframeLeft}px;
@@ -179,16 +191,104 @@ body {
         box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
     }
 
-    #movableDiv iframe {
-        display: block;
-        flex-grow: 1;
+    .livemap-header {
+        display: flex;
+        align-items: center;
+        position: relative;
+        flex: 0 0 auto;
+        box-sizing: border-box;
+        /* LM-FIX: No longer rounds its own corners - #movableDiv's overflow:hidden
+           + border-radius (above) already clips the header's top corners to
+           match, so setting a radius here too would be redundant and risks
+           double-rounding/visual seams. */
+        border-radius: 0;
+    }
+
+    .livemap-maparea {
+        /* LM-FIX (Part 1): Reproduces the original plugin's exact box-model
+           technique (livemap_original.js: iframe as a plain flex child with
+           flex-grow:1, width:100%, position:relative - NOT absolutely
+           positioned with inset:0). That original approach is padding-free
+           because a flex child's percentage/flex-grow sizing is resolved
+           directly against the flex container's content box - there is no
+           separate "containing block" percentage-height calculation like an
+           absolutely positioned element requires, which is what was causing
+           the persistent sliver of padding here. This wrapper is now itself
+           a flex container (row: only child is the iframe) so the iframe
+           can be a normal flex-grow:1 child, matching the original 1:1. */
+        flex: 1 1 auto;
+        display: flex;
+        box-sizing: border-box;
+        overflow: hidden;
         min-height: 0;
+        min-width: 0;
+    }
+
+
+
+
+    #radiusBar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        box-sizing: border-box;
+        border-radius: 0;
+        position: static;
+        flex: 0 0 auto;
+        overflow: hidden;
+        background-color: var(--livemap-bg-secondary);
+        color: var(--livemap-text);
+        padding: 10px 20px;
+        gap: 32px;
+        z-index: 1000;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+
+    #radiusBar .radius-option {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    #radiusBar .radius-option input[type="radio"] {
+        cursor: pointer;
+        accent-color: var(--livemap-radius-label);
+        margin: 0;
+        width: 14px;
+        height: 14px;
+    }
+
+    #radiusBar .radius-option label {
+        color: var(--livemap-radius-label);
+        font-weight: 700;
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        cursor: pointer;
+    }
+
+
+    #movableDiv iframe {
+        /* LM-FIX (Part 1): flex-grow child of .livemap-maparea (a flex row
+           container), matching the original's #movableDiv iframe rule
+           (flex-grow:1; width:100%; position:relative) 1:1 instead of the
+           previous position:absolute + inset:0 + width/height:100% pattern. */
+        display: block;
+        box-sizing: border-box;
+        position: relative;
+        flex-grow: 1;
         width: 100%;
         height: 100%;
         border: none;
         border-radius: 0;
-        position: relative;
+        margin: 0;
+        padding: 0;
     }
+
+
 
  .icon-hover-effect {
   color: var(--livemap-text-muted);
@@ -389,13 +489,6 @@ function initializeWrapperPosition() {
 
 initializeWrapperPosition();
 
-
-
-
-
-
-
-
 	// Call the initialization and drag functionality setup
 	document.addEventListener('DOMContentLoaded', () => {
 		setTimeout(() => {
@@ -416,7 +509,8 @@ initializeWrapperPosition();
         toggleButton.style.left = '0px';
         toggleButton.style.cursor = 'pointer';
         toggleButton.style.zIndex = '1000';
-        toggleButton.style.borderRadius = '0 0 0 15px';
+        toggleButton.style.borderRadius = '0';
+
         toggleButton.style.transition = 'background-color 0.3s ease';
 
         // Add the toggle functionality
@@ -488,8 +582,12 @@ initializeWrapperPosition();
     const closeButton = document.createElement('div');
     closeButton.innerHTML = '×';
     closeButton.style.position = 'absolute';
-    closeButton.style.top = '0px';
+    closeButton.style.top = '0';
+    closeButton.style.bottom = '0';
     closeButton.style.right = '8px';
+    closeButton.style.margin = 'auto 0';
+    closeButton.style.height = 'fit-content';
+
     closeButton.style.cursor = 'pointer';
     closeButton.style.color = 'var(--livemap-text)';
     closeButton.style.backgroundColor = 'var(--livemap-bg-secondary)';
@@ -498,7 +596,8 @@ initializeWrapperPosition();
     closeButton.style.zIndex = '10';
     closeButton.style.fontSize = '24px';
     closeButton.style.fontWeight = 'bold';
-    closeButton.style.borderRadius = '0 15px 0 0';
+    closeButton.style.borderRadius = '0';
+
     closeButton.style.transition = 'background-color 0.3s ease';
     
     closeButton.addEventListener('mouseenter', () => {
@@ -553,53 +652,119 @@ initializeWrapperPosition();
 }
 
 
-    // Create iframe element
+    // Create iframe element - matches the original plugin's technique
+    // (livemap_original.js: flex-grow:1, width:100%, position:relative - NOT
+    // absolutely positioned) so it fills its flex parent (.livemap-maparea)
+    // with zero padding/gap, edge-to-edge.
     function createIframe() {
         const iframe = document.createElement('iframe');
         iframe.style.display = 'block';
+        iframe.style.boxSizing = 'border-box';
+        iframe.style.position = 'relative';
         iframe.style.flexGrow = '1';
-        iframe.style.minHeight = '0';
         iframe.style.border = 'none';
         iframe.style.borderRadius = '0';
         iframe.style.width = '100%';
         iframe.style.height = '100%';
+        iframe.style.margin = '0';
+        iframe.style.padding = '0';
         return iframe;
     }
 
+
     // Create the iframe header - LM-014: Apply bluish professional theme
+    // Rendered as a normal stacked bar (flex child of #movableDiv) directly above
+    // the radius bar and map area, per the reference layout.
     function createIframeHeader() {
         const header = document.createElement('div');
+        header.classList.add('livemap-header');
         header.style.backgroundColor = 'var(--livemap-bg-secondary)';
         header.style.color = 'var(--livemap-text)';
-        header.style.padding = '12px 15px';
-        header.style.position = 'relative';
-        header.style.zIndex = '1';
+        header.style.padding = '8px 60px 8px 15px'; // extra right padding to avoid overlapping the close button
+        header.style.zIndex = '5';
         header.style.fontWeight = '600';
         header.style.fontSize = '14px';
-        header.style.borderBottom = '2px solid var(--livemap-border)';
-        header.innerHTML = t('plugin.livemapPlugin.headerTitle');
+        // LM-FIX: Title text lives in its own child span (not header.innerHTML) so that
+        // later text updates (see createAndInsertIframe's "update existing" branch) only
+        // replace this span's content instead of wiping out the whole header - including
+        // the close button that gets appended as a sibling of this span. Previously,
+        // `existingHeader.innerHTML = ...` on every subsequent frequency update erased the
+        // close button from the DOM entirely, which is why it appeared "missing" on a live
+        // tuner receiving frequent updates.
+        const titleSpan = document.createElement('span');
+        titleSpan.classList.add('livemap-header-title');
+        titleSpan.style.overflow = 'hidden';
+        titleSpan.style.whiteSpace = 'nowrap';
+        titleSpan.style.textOverflow = 'ellipsis';
+        titleSpan.innerHTML = t('plugin.livemapPlugin.headerTitle');
+        header.appendChild(titleSpan);
         return header;
     }
 
-    // Create the iframe footer - LM-014: Apply bluish professional theme
-    function createIframeFooter() {
 
-        const footer = document.createElement('div');
-        footer.style.backgroundColor = 'var(--livemap-bg-secondary)';
-        footer.style.color = 'var(--livemap-text)';
-        footer.style.padding = '10px 15px';
-        footer.style.position = 'relative';
-        footer.style.zIndex = '1';
-        footer.style.display = 'flex';
-        footer.style.flexWrap = 'wrap';
-        footer.style.justifyContent = 'flex-end';
-        footer.style.alignItems = 'center';
-        footer.style.borderTop = '2px solid var(--livemap-border)';
 
-        // LM-016: Set default radius to 250km (removed radius selection UI)
-        radius = '250';
+    // LM-016: Default radius (250km) — previously assigned inside the now-removed
+    // createIframeFooter(); the footer bar had no visible content and only shrank
+    // the map's visible area, so it has been removed and this assignment moved here.
+    radius = '250';
 
-        return footer;
+    // Reference to the radius selector bar element (flex child of #movableDiv,
+    // stacked between the header and the map area)
+    let radiusBar = null;
+
+    // Radius options offered by the radius selector bar, in display order.
+    const RADIUS_OPTIONS = [
+        { value: '50', label: '50 KM' },
+        { value: '100', label: '100 KM' },
+        { value: '250', label: '250 KM' },
+        { value: '500', label: '500 KM' },
+        { value: 'none', label: 'NONE' }
+    ];
+
+    // Re-trigger a map reload using the most recently known station/frequency values,
+    // so changing the radius immediately updates the iframe without requiring the
+    // user to reopen the map. Falls back to the last known globals from
+    // handleWebSocketMessage if available.
+    function reloadMapWithCurrentRadius() {
+        if (!LiveMapActive) return;
+        openOrUpdateIframe(picode, freq, stationid, station, city, distance, ps, itu, pol, radius);
+    }
+
+    // Function to create the radius selector bar - a flex child of #movableDiv,
+    // stacked between the header and the map area, containing only the radius
+    // radio-button options (50/100/250/500/NONE km).
+    function createRadiusBar() {
+        const bar = document.createElement('div');
+        bar.id = 'radiusBar';
+
+        RADIUS_OPTIONS.forEach(option => {
+            const wrapper = document.createElement('div');
+            wrapper.classList.add('radius-option');
+
+            const input = document.createElement('input');
+            input.type = 'radio';
+            input.name = 'livemap-radius';
+            input.id = `radiusOption-${option.value}`;
+            input.value = option.value;
+            input.checked = (radius === option.value);
+
+            input.addEventListener('change', () => {
+                if (input.checked) {
+                    radius = option.value;
+                    reloadMapWithCurrentRadius();
+                }
+            });
+
+            const label = document.createElement('label');
+            label.htmlFor = input.id;
+            label.textContent = option.label;
+
+            wrapper.appendChild(input);
+            wrapper.appendChild(label);
+            bar.appendChild(wrapper);
+        });
+
+        return bar;
     }
 
  // Function to open (or create) the IndexedDB database
@@ -1115,465 +1280,6 @@ function receiveGPS() {;
 
 		// LM-004: City cell click functionality disabled - new API doesn't provide lat/lon coordinates
 		// This feature would require additional API endpoint or data to re-enable
-		/*
-		const cityCells = table.querySelectorAll('td:nth-child(5)');
-		cityCells.forEach(cell => {
-			cell.style.cursor = 'pointer';
-			
-			if (picode !== '?' && foundPI) {
-				
-				const cityToDisplay = cell.innerText.split(' [')[0];
-				const cityStation = allStations.find(station => station.city === cityToDisplay);
-				
-				if (!cityStation  && !station.pi) {
-					console.warn('City not found:', cityToDisplay);
-					return;
-				}
-
-				const distanceToCity = calculateDistance(txposLat, txposLon, cityStation.lat, cityStation.lon);
-
-				const stationsOfCity = allStations
-					.filter(station => station.city === cityToDisplay)
-					.sort((a, b) => b.erp - a.erp);
-
-				// Clear the table before displaying stations from the selected city
-				table.innerHTML = '';
-
-				// Iterate through the stations from the same city and create table rows
-				stationsOfCity.forEach(({ station, city, distance, pi, erp, id, itu }) => {
-					
-					if (station.station) {
-					
-						const row = document.createElement('tr');
-
-						// Highlight the row if it's the current station
-						if (station.id === stationid) {
-							row.classList.add('bg-color-1');
-						} else if (picode === pi && parseFloat(freq) === parseFloat(station.freq)) {
-							row.classList.add('bg-color-1');
-						}
-
-						const freqCellStation = document.createElement('td');
-						freqCellStation.innerText = `${station.freq.toFixed(2)} MHz`;
-						freqCellStation.style.maxWidth = '100px';
-						freqCellStation.style.width = '100px';
-						freqCellStation.style.paddingLeft = '5px';
-						freqCellStation.style.paddingRight = '25px';
-						freqCellStation.style.color = 'white';
-						freqCellStation.style.textAlign = 'right';
-						freqCellStation.style.overflow = 'hidden';
-						freqCellStation.style.whiteSpace = 'nowrap';
-						freqCellStation.style.textOverflow = 'ellipsis';
-						freqCellStation.style.cursor = 'pointer';
-						row.appendChild(freqCellStation);
-
-						// Add hover effect and click event for sending frequency data over WebSocket
-						freqCellStation.addEventListener('mouseover', () => {
-							freqCellStation.style.textDecoration = 'underline';
-							freqCellStation.style.color = 'var(--color-4)';
-						});
-
-						freqCellStation.addEventListener('mouseout', () => {
-							freqCellStation.style.textDecoration = 'none';
-							freqCellStation.style.color = 'white';
-						});
-
-						freqCellStation.onclick = () => {
-							const dataToSend = `T${(parseFloat(station.freq) * 1000).toFixed(0)}`;
-							socket.send(dataToSend);
-							debugLog("WebSocket sending:", dataToSend);
-						};
-
-						const piCell = document.createElement('td');
-						if (station.pi) {
-							piCell.innerText = pi;
-						}
-						piCell.style.maxWidth = '70px';
-            piCell.style.width = '70px';
-						piCell.style.paddingLeft = '5px';
-						piCell.style.paddingRight = '25px';
-						piCell.style.color = 'white';
-						piCell.style.textAlign = 'right';
-						piCell.style.overflow = 'hidden';
-						piCell.style.whiteSpace = 'nowrap';
-						piCell.style.textOverflow = 'ellipsis';
-						row.appendChild(piCell);
-
-						const stationCell = document.createElement('td');
-						stationCell.innerText = station.station;
-						stationCell.style.maxWidth = '160px';
-						stationCell.style.width = '160px';
-						stationCell.style.paddingLeft = '5px';
-						stationCell.style.paddingRight = '5px';
-						stationCell.style.color = 'white';
-						stationCell.style.textAlign = 'left';
-						stationCell.style.overflow = 'hidden';
-						stationCell.style.whiteSpace = 'nowrap';
-						stationCell.style.textOverflow = 'ellipsis';
-
-						if	(PSTRotatorFunctions) {
-
-							// @TODO need to translate from translation file
-							// stationCell.title = `Turn the rotor to ${city}[${itu}]`;
-              stationCell.title = `${t('plugin.livemapPlugin.turnTheRotorTo')} ${city}[${itu}]`;
-							stationCell.style.cursor = 'pointer';
-
-							stationCell.addEventListener('mouseover', () => {
-								stationCell.style.textDecoration = 'underline';
-								stationCell.style.color = 'var(--color-5)';
-							});
-				
-							stationCell.addEventListener('mouseout', () => {
-								stationCell.style.textDecoration = 'none';
-								stationCell.style.color = 'white';
-							});
-
-								stationCell.addEventListener('click', () => {
-	
-								if (!isTuneAuthenticated) {
-									sendToast('warning', t('plugin.livemap'), t('plugin.livemapPlugin.mustBeAuthenticated'), false, false);
-									return;
-								}
-	
-								const azimuthBetweenPoints = calculateAzimuth(txposLat, txposLon, cityStation.lat, cityStation.lon);
-								const azimuth = `${azimuthBetweenPoints.toFixed(0)}`;
-    									
-								// @TODO need to translate from translation file
-								// sendToast('info', 'Livemap', `Turn the rotor to ${azimuth} degrees`, false, false);
-								sendToast('info', t('plugin.livemap'), `${t('plugin.livemapPlugin.turnTheRotorTo')} ${azimuth} ${t('plugin.livemapPlugin.degrees')}`, false, false);
-								sendRotorPosition(azimuth);
-							});
-
-						}
-
-						row.appendChild(stationCell);
-
-						// Create and append the city and ITU code cell
-						const cityAllCell = document.createElement('td');
-						cityAllCell.innerText = `${city} [${itu}]`;
-						cityAllCell.style.maxWidth = '160px';
-						cityAllCell.style.width = '160px';
-						cityAllCell.style.paddingRight = '5px';
-						cityAllCell.style.paddingLeft = '5px';
-						cityAllCell.title = t('plugin.livemapPlugin.openTransmitterLocationOn');
-						cityAllCell.style.color = 'white';
-						cityAllCell.style.textAlign = 'left';
-						cityAllCell.style.overflow = 'hidden';
-						cityAllCell.style.whiteSpace = 'nowrap';
-						cityAllCell.style.textOverflow = 'ellipsis';
-						cityAllCell.style.cursor = 'pointer';
-						row.appendChild(cityAllCell);
-
-						// Add hover effect for city cell
-						cityAllCell.addEventListener('mouseover', () => {
-							cityAllCell.style.textDecoration = 'underline';
-							cityAllCell.style.color = 'var(--color-5)';
-						});
-
-						cityAllCell.addEventListener('mouseout', () => {
-							cityAllCell.style.textDecoration = 'none';
-							cityAllCell.style.color = 'white';
-						});
-
-						// Add click event to open the station's webpage
-						cityAllCell.addEventListener('click', () => {
-							window.open(`https://fmscan.org/transmitter.php?i=${id}`, '_blank');
-						});
-
-						// Create and append the distance cell
-						const distanceCell = document.createElement('td');
-						distanceCell.innerText = `${Math.round(distanceToCity)} km`;
-						distanceCell.style.padding = '0';
-						distanceCell.style.maxWidth = '75px';
-						distanceCell.style.paddingLeft = '10px';
-						distanceCell.style.paddingRight = '10px';
-						distanceCell.style.color = 'white';
-						distanceCell.style.textAlign = 'right';
-						distanceCell.style.overflow = 'hidden';
-						distanceCell.style.whiteSpace = 'nowrap';
-						distanceCell.style.textOverflow = 'ellipsis';
-						row.appendChild(distanceCell);
-
-						const polCell = document.createElement('td');
-						polCell.innerText = `${station.pol.substring(0, 1)}`;
-						polCell.style.maxWidth = '1px';
-						polCell.style.width = '1px';
-						polCell.style.paddingLeft = '5px';
-						polCell.style.paddingRight = '15px';
-						polCell.style.color = 'white';
-						polCell.style.textAlign = 'right';       
-						row.appendChild(polCell);
-
-						// Create and append the ERP cell
-						const erpCell = document.createElement('td');
-						erpCell.innerText = `${erp.toFixed(2)} kW`;
-						erpCell.style.maxWidth = '100px';
-						erpCell.style.width = '100px';
-						erpCell.style.paddingLeft = '5px';
-						erpCell.style.paddingRight = '5px';
-						erpCell.style.color = 'white';
-						erpCell.style.textAlign = 'right';
-						erpCell.style.overflow = 'hidden';
-						erpCell.style.whiteSpace = 'nowrap';
-						erpCell.style.textOverflow = 'ellipsis';
-
-						if (erp < 0.5) {
-							// ERP less than 0.5 kW, set background color to purple
-							erpCell.style.backgroundColor = '#7800FF';
-						} else if (erp >= 0.5 && erp < 5.0) {
-							// ERP between 0.5 kW and 5.0 kW, set background color to blue
-							erpCell.style.backgroundColor = '#238BFF';
-						} else if (erp >= 5.0) {
-							// ERP greater than or equal to 5.0 kW, set background color to dark blue
-							erpCell.style.backgroundColor = '#0000FF';
-						}
-
-						row.appendChild(erpCell);
-
-						// Append the row to the table
-						table.appendChild(row);
-            
-						// Create and append an empty row for spacing
-						const emptyRow = document.createElement('tr');
-						const emptyCell = document.createElement('td');
-            
-						emptyCell.colSpan = 7; // Adjust the number of columns accordingly
-						emptyCell.style.height = '2px'; // Height of the empty row
-						emptyRow.appendChild(emptyCell);
-						table.appendChild(emptyRow);
-					}
-					});
-			}
-
-			// onclick-Ereignis setzen, sodass derselbe Code auch bei einem Klick ausgeführt wird
-			cell.onclick = () => {
-				
-				const cityToDisplay = cell.innerText.split(' [')[0]; // Define cityToDisplay here
-				const cityStation = allStations.find(station => station.city === cityToDisplay);
-
-				if (!cityStation) {
-					console.warn('City not found:', cityToDisplay);
-					return;
-				}
-
-				const distanceToCity = calculateDistance(txposLat, txposLon, cityStation.lat, cityStation.lon);
-
-				// Filter and sort the stations of the selected city by ERP in descending order
-				const stationsOfCity = allStations
-					.filter(station => station.city === cityToDisplay)
-					.sort((a, b) => b.erp - a.erp); // Sorting in descending order based on ERP
-
-				// Clear the table before displaying stations from the selected city
-				table.innerHTML = '';
-	
-				// Iterate through the stations from the same city and create table rows
-				stationsOfCity.forEach(({ station, city, distance, pi, erp, id, itu }) => {
-				
-					if (station.station) {
-					
-						const row = document.createElement('tr');
-
-						// Highlight the row if it's the current station
-						if (station.id === stationid) {
-							row.classList.add('bg-color-1');
-						} else if (picode === pi && parseFloat(freq) === parseFloat(station.freq)) {
-							row.classList.add('bg-color-1');
-						}
-
-						const freqCellStation = document.createElement('td');
-						freqCellStation.innerText = `${station.freq.toFixed(2)} MHz`;
-						freqCellStation.style.maxWidth = '100px';
-						freqCellStation.style.width = '100px';
-						freqCellStation.style.paddingLeft = '5px';
-						freqCellStation.style.paddingRight = '25px';
-						freqCellStation.style.color = 'white';
-						freqCellStation.style.textAlign = 'right';
-						freqCellStation.style.overflow = 'hidden';
-						freqCellStation.style.whiteSpace = 'nowrap';
-						freqCellStation.style.textOverflow = 'ellipsis';
-						freqCellStation.style.cursor = 'pointer';
-						row.appendChild(freqCellStation);
-
-						// Add hover effect and click event for sending frequency data over WebSocket
-						freqCellStation.addEventListener('mouseover', () => {
-							freqCellStation.style.textDecoration = 'underline';
-							freqCellStation.style.color = 'var(--color-4)';
-						});
-
-						freqCellStation.addEventListener('mouseout', () => {
-							freqCellStation.style.textDecoration = 'none';
-							freqCellStation.style.color = 'white';
-						});
-
-						freqCellStation.onclick = () => {
-							const dataToSend = `T${(parseFloat(station.freq) * 1000).toFixed(0)}`;
-							socket.send(dataToSend);
-							debugLog("WebSocket sending:", dataToSend);
-						};
-
-						const piCell = document.createElement('td');
-						if (station.pi) {
-							piCell.innerText = pi;
-						}
-						piCell.style.maxWidth = '70px';
-							piCell.style.width = '70px';
-						piCell.style.paddingLeft = '5px';
-						piCell.style.paddingRight = '25px';
-						piCell.style.color = 'white';
-						piCell.style.textAlign = 'right';
-						piCell.style.overflow = 'hidden';
-						piCell.style.whiteSpace = 'nowrap';
-						piCell.style.textOverflow = 'ellipsis';
-						row.appendChild(piCell);
-
-						const stationCell = document.createElement('td');
-						stationCell.innerText = station.station;
-						stationCell.style.maxWidth = '160px';
-						stationCell.style.width = '160px';
-						stationCell.style.paddingLeft = '5px';
-						stationCell.style.paddingRight = '5px';
-						stationCell.style.color = 'white';
-						stationCell.style.textAlign = 'left';
-						stationCell.style.overflow = 'hidden';
-						stationCell.style.whiteSpace = 'nowrap';
-						stationCell.style.textOverflow = 'ellipsis';
-
-						if	(PSTRotatorFunctions) {
-
-							// @TODO need to translate from translation file
-							// stationCell.title = `Turn the rotor to ${city}[${itu}]`;
-              stationCell.title = `${t('plugin.livemapPlugin.turnTheRotorTo')} ${city}[${itu}]`;
-							stationCell.style.cursor = 'pointer';
-
-							stationCell.addEventListener('mouseover', () => {
-								stationCell.style.textDecoration = 'underline';
-								stationCell.style.color = 'var(--color-5)';
-							});
-				
-							stationCell.addEventListener('mouseout', () => {
-								stationCell.style.textDecoration = 'none';
-								stationCell.style.color = 'white';
-							});
-
-								stationCell.addEventListener('click', () => {
-	
-								if (!isTuneAuthenticated) {
-									sendToast('warning', t('plugin.livemap'), t('plugin.livemapPlugin.mustBeAuthenticated'), false, false);
-									return;
-								}
-	
-								const azimuthBetweenPoints = calculateAzimuth(txposLat, txposLon, cityStation.lat, cityStation.lon);
-								const azimuth = `${azimuthBetweenPoints.toFixed(0)}`;
-    
-								// @TODO need to translate from translation file
-								// sendToast('info', 'Livemap', `Turn the rotor to ${azimuth} degrees`, false, false);
-								sendToast('info', t('plugin.livemap'), `${t('plugin.livemapPlugin.turnTheRotorTo')} ${azimuth} ${t('plugin.livemapPlugin.degrees')}`, false, false);
-								sendRotorPosition(azimuth);
-							});
-
-						}
-
-						row.appendChild(stationCell);
-
-						// Create and append the city and ITU code cell
-						const cityAllCell = document.createElement('td');
-						cityAllCell.innerText = `${city} [${itu}]`;
-						cityAllCell.style.maxWidth = '160px';
-						cityAllCell.style.width = '160px';
-						cityAllCell.style.paddingRight = '5px';
-						cityAllCell.style.paddingLeft = '5px';
-						cityAllCell.title = t('plugin.livemapPlugin.openFrequencyList');
-						cityAllCell.style.color = 'white';
-						cityAllCell.style.textAlign = 'left';
-						cityAllCell.style.overflow = 'hidden';
-						cityAllCell.style.whiteSpace = 'nowrap';
-						cityAllCell.style.textOverflow = 'ellipsis';
-						cityAllCell.style.cursor = 'pointer';
-						row.appendChild(cityAllCell);
-
-						// Add hover effect for city cell
-						cityAllCell.addEventListener('mouseover', () => {
-							cityAllCell.style.textDecoration = 'underline';
-							cityAllCell.style.color = 'var(--color-5)';
-						});
-
-						cityAllCell.addEventListener('mouseout', () => {
-							cityAllCell.style.textDecoration = 'none';
-							cityAllCell.style.color = 'white';
-						});
-
-						// Add click event to display more stations from the same city
-						cityAllCell.addEventListener('click', () => {
-							displayStationData(data, txposLat, txposLon, foundPI); // Ensure this function is defined correctly
-						});
-
-						// Create and append the distance cell
-						const distanceCell = document.createElement('td');
-						distanceCell.innerText = `${Math.round(distanceToCity)} km`;
-						distanceCell.style.padding = '0';
-						distanceCell.style.maxWidth = '75px';
-						distanceCell.style.paddingLeft = '10px';
-						distanceCell.style.paddingRight = '10px';
-						distanceCell.style.color = 'white';
-						distanceCell.style.textAlign = 'right';
-						distanceCell.style.overflow = 'hidden';
-						distanceCell.style.whiteSpace = 'nowrap';
-						distanceCell.style.textOverflow = 'ellipsis';
-						row.appendChild(distanceCell);
-
-						const polCell = document.createElement('td');
-						polCell.innerText = `${station.pol.substring(0, 1)}`;
-						polCell.style.maxWidth = '1px';
-						polCell.style.width = '1px';
-						polCell.style.paddingLeft = '5px';
-						polCell.style.paddingRight = '15px';
-						polCell.style.color = 'white';
-						polCell.style.textAlign = 'right';       
-						row.appendChild(polCell);
-
-						// Create and append the ERP cell
-						const erpCell = document.createElement('td');
-						erpCell.innerText = `${erp.toFixed(2)} kW`;
-						erpCell.style.maxWidth = '100px';
-						erpCell.style.width = '100px';
-						erpCell.style.paddingLeft = '5px';
-						erpCell.style.paddingRight = '5px';
-						erpCell.style.color = 'white';
-						erpCell.style.textAlign = 'right';
-						erpCell.style.overflow = 'hidden';
-						erpCell.style.whiteSpace = 'nowrap';
-						erpCell.style.textOverflow = 'ellipsis';
-
-						if (erp < 0.5) {
-							// ERP less than 0.5 kW, set background color to purple
-							erpCell.style.backgroundColor = '#7800FF';
-						} else if (erp >= 0.5 && erp < 5.0) {
-							// ERP between 0.5 kW and 5.0 kW, set background color to blue
-							erpCell.style.backgroundColor = '#238BFF';
-						} else if (erp >= 5.0) {
-							// ERP greater than or equal to 5.0 kW, set background color to dark blue
-							erpCell.style.backgroundColor = '#0000FF';
-						}
-
-						row.appendChild(erpCell);
-						
-
-						table.appendChild(row);
-            
-						// Create and append an empty row for spacing
-						const emptyRow = document.createElement('tr');
-						const emptyCell = document.createElement('td');
-            
-						emptyCell.colSpan = 7; // Adjust the number of columns accordingly
-						emptyCell.style.height = '2px'; // Height of the empty row
-						emptyRow.appendChild(emptyCell);
-						table.appendChild(emptyRow);
-					};
-				});	
-			};
-		});
-		*/
-		// End of disabled city cell click functionality
 	};
 
 	// Function to open (or create) the IndexedDB database
@@ -1687,16 +1393,97 @@ function receiveGPS() {;
 
         const uniqueUrl = `${url}&t=${new Date().getTime()}`;
 
+        // ISSUE-1 FIX: Fetch the raw fxmap.php response and reconstruct a minimal
+        // standalone HTML document containing just the map-relevant <head> content
+        // (Leaflet CSS/JS links, inline <style>, and the inline <script> that defines
+        // initialize()/setMarkers()/setLines()/etc. plus the station data arrays) and
+        // the <body> inner content (the #osmMap div + info-window helper div), instead
+        // of rendering the full raw page (which includes an unstyled <body> subject to
+        // the browser's default UA margin - the source of the visible padding).
+        // The onload="initialize()" trigger is preserved on the new <body> so the map
+        // still initializes exactly as before; only the outer wrapper's margin/padding
+        // is reset to zero. Returns null if fetching/parsing fails for any reason, so
+        // the caller can fall back to the original iframe.src behavior.
+        async function buildStandaloneMapHtml(fetchUrl) {
+            try {
+                const response = await fetch(fetchUrl);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+                const rawHtml = await response.text();
+
+                const headStart = rawHtml.indexOf('<head');
+                const headOpenEnd = rawHtml.indexOf('>', headStart);
+                const bodyStart = rawHtml.indexOf('<body');
+                const bodyOpenEnd = rawHtml.indexOf('>', bodyStart);
+                const bodyClose = rawHtml.lastIndexOf('</body>');
+
+                if (headStart === -1 || bodyStart === -1 || bodyClose === -1 ||
+                    headOpenEnd === -1 || bodyOpenEnd === -1) {
+                    throw new Error('Unexpected fxmap.php response structure');
+                }
+
+                // Everything between the end of the opening <head...> tag and the
+                // start of the <body...> tag - includes </head> itself, the <link>/
+                // inline <style>, and any <script> tags placed after </head> but
+                // before <body> (as this API's markup does).
+                const headAndScripts = rawHtml.substring(headOpenEnd + 1, bodyStart);
+
+                // Inner content of <body>...</body> (the #osmMap div + info-window div).
+                const bodyInner = rawHtml.substring(bodyOpenEnd + 1, bodyClose);
+
+                const standaloneHtml =
+                    '<!DOCTYPE html>' +
+                    '<html>' +
+                    '<head>' +
+                    headAndScripts +
+                    // ISSUE-1 FOLLOW-UP FIX: The copied inline <script>'s setMapSize()
+                    // function actively shrinks #osmMap's width/height in pixels
+                    // (subtracting ~24px/60px+ to account for surrounding page chrome
+                    // on the original FMLIST site) - that pixel math is what caused the
+                    // remaining right/bottom gap here, since our standalone iframe has
+                    // no such surrounding chrome. Rather than patching the copied script
+                    // text (fragile against upstream changes), force #osmMap back to
+                    // fill its container with a high-specificity !important CSS rule,
+                    // which overrides the inline style attribute that setMapSize() sets.
+                    // NOTE: html,body also need an explicit height:100% - without it,
+                    // a percentage height on #osmMap resolves to auto/0 (percentage
+                    // heights only work when the full ancestor chain has an explicit
+                    // height), which left the map blank when only width/height:100%
+                    // was set on #osmMap without sizing its ancestors first.
+                    '<style>html,body{margin:0;padding:0;height:100%;}#osmMap{width:100% !important;height:100% !important;margin:0 !important;}</style>' +
+
+                    '</head>' +
+
+                    '<body onload="initialize()" style="margin:0;padding:0;">' +
+                    bodyInner +
+                    '</body>' +
+                    '</html>';
+
+                return standaloneHtml;
+            } catch (error) {
+                debugLog('buildStandaloneMapHtml: falling back to iframe.src due to error:', error);
+                return null;
+            }
+        }
+
         // Function to create and insert the iframe
-        function createAndInsertIframe() {
+        async function createAndInsertIframe() {
             const newIframe = createIframe();
             const header = createIframeHeader();
-            const footer = createIframeFooter();
             const closeButton = createCloseButton();
             const toggleButton = createToggleButton(); // Create the blue toggle button
-            newIframe.src = uniqueUrl;
+
+            const standaloneHtml = await buildStandaloneMapHtml(uniqueUrl);
+            if (standaloneHtml) {
+                newIframe.srcdoc = standaloneHtml;
+            } else {
+                // Fallback: original behavior if fetch/parse fails for any reason.
+                newIframe.src = uniqueUrl;
+            }
 
             newIframe.style.opacity = '0';
+
             newIframe.style.transition = 'opacity 0.5s';
 
             if (!iframeContainer) {
@@ -1710,13 +1497,21 @@ function receiveGPS() {;
                 iframeContainer.style.opacity = '0';
                 iframeContainer.style.transition = 'opacity 0.5s';
                 iframeContainer.style.zIndex = '1000';
-                iframeContainer.style.display = 'flex';
-                iframeContainer.style.flexDirection = 'column';
                 iframeContainer.style.overflow = 'hidden';
+                // Stacking order top-to-bottom: header bar, radius selector bar, map area
+                // (containing the iframe). Close button lives inside the header; toggle
+                // button and resizer remain absolute overlays anchored to #movableDiv.
+                radiusBar = createRadiusBar();
+
+                const mapArea = document.createElement('div');
+                mapArea.classList.add('livemap-maparea');
+                mapArea.appendChild(newIframe);
+
+                header.appendChild(closeButton);
+
                 iframeContainer.appendChild(header);
-                iframeContainer.appendChild(newIframe);
-                iframeContainer.appendChild(footer);
-                iframeContainer.appendChild(closeButton);
+                iframeContainer.appendChild(radiusBar);
+                iframeContainer.appendChild(mapArea);
                 iframeContainer.appendChild(toggleButton); // Append the toggle button to the container
                 document.body.appendChild(iframeContainer);
                 addDragFunctionality(iframeContainer);
@@ -1727,16 +1522,39 @@ function receiveGPS() {;
                     newIframe.style.opacity = '1';
                 }, 200);
             } else {
-                iframeContainer.appendChild(newIframe);
+                const existingMapArea = iframeContainer.querySelector('.livemap-maparea');
+                if (existingMapArea) {
+                    existingMapArea.appendChild(newIframe);
+                } else {
+                    iframeContainer.appendChild(newIframe);
+                }
 
-                const existingHeader = iframeContainer.querySelector('div');
+                // LM-FIX: Update only the title span's content, not the whole header,
+                // so the close button (a sibling element inside the same header) is
+                // preserved across repeated frequency/station updates instead of being
+                // wiped out by an innerHTML overwrite of the entire header.
+                const existingHeader = iframeContainer.querySelector('.livemap-header');
                 if (existingHeader) {
-                    if (!stationid) {
-                        existingHeader.innerHTML = `${freq} MHz | ${picode}`;
+                    const existingTitleSpan = existingHeader.querySelector('.livemap-header-title');
+                    const titleHTML = !stationid
+                        ? `${freq} MHz | ${picode}`
+                        : `${freq} MHz | ${picode} | ${station} from ${city} [${itu}] [${distance} km]`;
+                    if (existingTitleSpan) {
+                        existingTitleSpan.innerHTML = titleHTML;
                     } else {
-                        existingHeader.innerHTML = `${freq} MHz | ${picode} | ${station} from ${city} [${itu}] [${distance} km]`;
+                        // Fallback: title span missing for some reason - recreate it
+                        // rather than falling back to innerHTML (which would again wipe
+                        // out the close button).
+                        const titleSpan = document.createElement('span');
+                        titleSpan.classList.add('livemap-header-title');
+                        titleSpan.style.overflow = 'hidden';
+                        titleSpan.style.whiteSpace = 'nowrap';
+                        titleSpan.style.textOverflow = 'ellipsis';
+                        titleSpan.innerHTML = titleHTML;
+                        existingHeader.insertBefore(titleSpan, existingHeader.firstChild);
                     }
                 }
+
 
                 // Remove old iframes
                 const existingIframes = iframeContainer.querySelectorAll('iframe:not(:last-child)');
@@ -1750,15 +1568,17 @@ function receiveGPS() {;
             }
         }
 
-        if (freq === '0.0' || (picode !== '?' && picode !== lastPicode) || (freq !== lastFreq) || (stationid && stationid !== lastStationId)) {
+        if (freq === '0.0' || (picode !== '?' && picode !== lastPicode) || (freq !== lastFreq) || (stationid && stationid !== lastStationId) || (radius !== lastRadius)) {
             createAndInsertIframe();
 
             lastPicode = picode;
             lastStationId = stationid;
             lastFreq = freq;
+            lastRadius = radius;
             await fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon, stationid, pol, foundPI);
         }
     }
+
 
     let previousFreq = null;
     let timeoutId = null;
@@ -2005,7 +1825,8 @@ function receiveGPS() {;
         resizer.style.right = '0';
         resizer.style.bottom = '0';
         resizer.style.zIndex = '1000';
-        resizer.style.borderRadius = '0 0 15px 0';
+        resizer.style.borderRadius = '0';
+
         resizer.style.transition = 'background-color 0.3s ease';
         element.appendChild(resizer);
         
@@ -2032,7 +1853,9 @@ function receiveGPS() {;
                 element.style.width = newWidth + 'px';
                 element.style.height = newHeight + 'px';
                 // Note: the iframe itself does not need manual width/height here —
-                // it fills its container via CSS (flex-grow: 1, width/height: 100%).
+                // it fills its container via CSS (flex-grow:1; width/height: 100%,
+                // matching the original plugin's box-model, see .livemap-maparea).
+
 
                 if (stationListContainer) {
                     stationListContainer.style.width = `${newWidth}px`;
@@ -2094,7 +1917,7 @@ function receiveGPS() {;
                   lastPicode = '?';
                   lastFreq = '0.0';
                   lastStationId = null;
-                  openOrUpdateIframe(lastPicode, lastFreq, lastStationId);
+                  openOrUpdateIframe(lastPicode, lastFreq, lastStationId, '', '', '', '', '', '', radius);
                   setTimeout(() => {
                     const storedVisibility = localStorage.getItem("stationListVisible");
                     if (stationListContainer) {
