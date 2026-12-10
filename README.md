@@ -5,44 +5,41 @@ This plugin displays the detected and neighboring broadcast stations in real tim
 ![image](https://github.com/user-attachments/assets/bbfe6e17-8ea9-4a9b-8df4-12b3ecf72fad)
 
 
-## Version 2.6b (only works from web server version 1.3.5!!!)
+## Version 1.2 (RadioDataCenter, based on Highpoint's LiveMap 2.6d)
 
-- Design adjustments for web server version 1.3.7
-- Fixed deselecting the livemap button when closing with x
-- Remove duplicate tooltip information
- 
+- Radius bar (50 / 100 / 250 / 500 km / none) under the header
+- Larger station-list and resize buttons; resizing and moving work over the map
+- Narrow panels: radius bar stays on one line, the station list drops columns (down to 310px)
+- Click a frequency in the station list to tune there (when you may tune that frequency)
+- Interface texts in the locale files (LiveMap/locales/en.json, tr.json)
+- No request to FMLIST per tuner message; PSTRotator control removed
+- Station list ready for FMLIST's fxlist.php (all transmissions from the location with a PI, stations on the frequency within the radius without one); until it exists the list uses fxdetails2.php as before
+
 ## Installation notes:
 
-1. 	Download the last repository as a zip
-2.	Unpack the LiveMapPlugin.js and the LiveMap folder with the livemap.js into the web server plugins folder (..fm-dx-webserver-main\plugins)
-3. 	Restart the server
-4. 	Activate the plugin it in the settings
-5.	Read the LiveMapQuickGuide.pdf
+On FMSCAN tuners the plugin is deployed by the tuner repository (fm-dx-webserver):
+`plugin_sources/LiveMap` is this repository as a submodule, `update_plugins.sh` copies
+`LiveMapPlugin.js` and the `LiveMap` folder into `plugins/`. Activate the plugin in the settings.
 
 ## Configuration options:
 
 The following variables can be changed in the header of the script:
 
-    ConsoleDebug = false;        // Activate/Deactivate console output	
-    FMLIST_OM_ID = '';           // If you want to use the logbook function, enter your OM ID here, e.g., FMLIST_OM_ID = '1234'
-    PSTRotatorFunctions = false; // If you use the PSTRotator plugin, you can activate the control here (default = false)
-    const updateInfo = true;     // Enable or disable version check
+    ConsoleDebug = false;        // Activate/Deactivate console output
 
-## Important notes: 
+There is no update check: on FMSCAN tuners new versions come with the tuner repository.
+
+## Important notes:
 
 - In order to display the position correctly, your own coordinates must be entered in the web server!
 - An initial display occurs as soon as a first PI code has been recognized. The display is further specified upon receipt of a station ID and updated dynamically as changes occur.
-- The position of the pop-up window can be changed by pressing the edge and moving the window. You can resize the window by pressing and dragging the blue square in the bottom right corner.
-- The frequency table can be shown and hidden using the red square.
-- Clicking on the green player symbol opens the link to the live stream (FMSCAN login required).
-- Clicking on the location shows all programs at the location, clicking again returns. The frequency displayed in the location list can be clicked directly.
+- The position of the pop-up window can be changed by pressing the edge and moving the window. Resize it with the blue button in the bottom right corner (diagonal arrows).
+- The station list can be shown and hidden with the red button in the bottom left corner (list icon).
+- Click a frequency in the station list to tune the receiver there. It is a link only when you may tune that frequency (your assigned frequencies, or the whole band).
 - To move the web server horizontally, press and hold the LiveMap button and drag and drop!
 - Click on the web server's frequency display to quickly jump to the previous frequency or toggle between two frequencies, press and hold the left mouse button to deactivate/activate the display
-- For authenticated station: Click TX Location to directly open the fmscan.org website with more information (FMSCAN login required)
-- To use the FMLIST logbook direct link feature, please enter your OMID in the header of the script!
-- If the PSTRotator function is activated in the header, you can rotate the rotor in that direction by clicking on the station name
 - When GPS data is received, the location is updated dynamically (GPS receiver and [GPS plugin](https://github.com/Highpoint2000/GPS) required!)
-  
+
 ## Contact
 
 If you have any questions, would like to report problems, or have suggestions for improvement, please feel free to contact me! You can reach me by email at highpoint2000@googlemail.com. I look forward to hearing from you!
