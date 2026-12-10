@@ -1411,6 +1411,10 @@ function receiveGPS() {;
                     '<!DOCTYPE html>' +
                     '<html>' +
                     '<head>' +
+                    // The frame is sandboxed without allow-same-origin, where reading
+                    // document.cookie throws and FMLIST's initialize() would stop (blank map).
+                    // Must come before FMLIST's own scripts.
+                    '<script>Object.defineProperty(document,"cookie",{get:function(){return ""},set:function(){}});</scr' + 'ipt>' +
                     headAndScripts +
                     // ISSUE-1 FOLLOW-UP FIX: The copied inline <script>'s setMapSize()
                     // function actively shrinks #osmMap's width/height in pixels
@@ -1455,6 +1459,9 @@ function receiveGPS() {;
 
             const standaloneHtml = await buildStandaloneMapHtml(uniqueUrl);
             if (standaloneHtml) {
+                // A srcdoc frame otherwise has the tuner page's origin, so FMLIST's scripts could
+                // read this page and send tuner commands. Never add allow-same-origin here.
+                newIframe.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
                 newIframe.srcdoc = standaloneHtml;
             } else {
                 // Fallback: original behavior if fetch/parse fails for any reason.
