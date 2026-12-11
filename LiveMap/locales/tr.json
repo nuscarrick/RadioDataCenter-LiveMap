@@ -11,7 +11,8 @@
       "headerTitle": "Canlı Harita",
       "tuneToFrequency": "Bu frekansa geç",
       "stationFromLocation": "{station}, {location}",
-      "radiusNone": "YOK"
+      "radiusNone": "YOK",
+      "noStationsFound": "İstasyon bulunamadı"
     }
   }
 }

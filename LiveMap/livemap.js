@@ -879,6 +879,9 @@ async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon
         const db = await openCacheDB();
         const hasPI = Boolean(picode) && picode !== '?';
         const freqKHz = Math.round(parseFloat(freq) * 1000);
+        // The panel opens with freq 0.0 before the first tuner message: no list for that (FMLIST answers
+        // an empty one, which briefly showed "no stations").
+        if (!(freqKHz > 0)) return;
         // The radius only matters for the no-PI list.
         const radiusPart = hasPI || radius === 'none' ? '' : `&r=${radius}`;
         const cacheKey = `livemap:v2:${freqKHz}:${hasPI ? picode : '?'}:${radiusPart}:${txposLat}:${txposLon}`;
@@ -921,6 +924,8 @@ async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon
 
         if (!data) {
             debugLog('No station data returned from API');
+            // Clear the previous frequency's list and say so, instead of leaving it on screen.
+            if (seq === listRequestSeq) displayStationData({ frequencies: [] }, txposLat, txposLon, picode, pol, foundPI, stationid, seq);
             return;
         }
 
@@ -1078,6 +1083,12 @@ function receiveGPS() {;
 	       
 	       if (filteredStations.length === 0) {
 	           debugLog('No stations to display');
+	           const empty = document.createElement('div');
+	           empty.style.color = 'var(--livemap-text-muted)';
+	           empty.style.fontSize = '13px';
+	           empty.style.textAlign = 'center';
+	           empty.textContent = t('plugin.livemapPlugin.noStationsFound');
+	           stationListContainer.appendChild(empty);
 	           return;
 	       }
 		
@@ -1209,6 +1220,7 @@ function receiveGPS() {;
 					distCell.style.paddingRight = '15px';
 					distCell.style.color = 'var(--livemap-text)';
 					distCell.style.textAlign = 'right';
+					distCell.style.whiteSpace = 'nowrap'; // "112 km" on one line in a narrow panel
 					row.appendChild(distCell);
 				}
 

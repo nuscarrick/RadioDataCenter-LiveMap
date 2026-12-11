@@ -11,7 +11,8 @@
       "headerTitle": "Live Map",
       "tuneToFrequency": "Tune to this frequency",
       "stationFromLocation": "{station} from {location}",
-      "radiusNone": "NONE"
+      "radiusNone": "NONE",
+      "noStationsFound": "No stations found"
     }
   }
 }
