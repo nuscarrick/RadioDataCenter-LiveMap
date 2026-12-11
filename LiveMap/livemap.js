@@ -865,6 +865,13 @@ async function fetchStationList(url) {
     return { data: data && Array.isArray(data.frequencies) && data.frequencies.length > 0 ? data : null };
 }
 
+// fxdetails2.php sends the frequency in kHz as text ("100000"), fxlist.php in MHz as a number (100 or 87.5).
+function listFrequencyMHz(value) {
+    const number = parseFloat(value);
+    if (!Number.isFinite(number)) return NaN;
+    return number > 1000 ? number / 1000 : number;
+}
+
 async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon, stationid, pol, foundPI) {
 
     const seq = ++listRequestSeq;
@@ -1054,10 +1061,10 @@ function receiveGPS() {;
 	                   stationid: item.stationid,
 	                   station: item.station,
 	                   city: item.location,
-	                   freq: parseFloat(item.frequency) / 1000, // Convert kHz to MHz
+	                   freq: listFrequencyMHz(item.frequency),
 	                   // The list can hold other stations (fxlist.php): their own PI if FMLIST sends one,
 	                   // otherwise the tuned PI only on the row on the tuned frequency (the tuned station).
-	                   pi: item.pi || (picode && picode !== '?' && Math.round(parseFloat(item.frequency)) === Math.round(parseFloat(freq) * 1000) ? picode : ''),
+	                   pi: item.pi || (picode && picode !== '?' && Math.round(listFrequencyMHz(item.frequency) * 1000) === Math.round(parseFloat(freq) * 1000) ? picode : ''),
 	                   dist: parseFloat(item.dist),
 	                   azim: parseFloat(item.azim),
 	                   erp: 0, // Not provided by this API
