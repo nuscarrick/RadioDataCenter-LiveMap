@@ -837,35 +837,26 @@ function tuneToStation(freq) {
     debugLog('WebSocket sending:', command);
 }
 
-// Station list data. FMLIST is preparing fxlist.php (requested Dec 2026):
+// Station list data from FMLIST's fxlist.php ({"frequencies": [...]}):
 //   with a PI:  fxlist.php?fx=<kHz>&pi=<PI>&pos=<lat>,<lon>          -> every transmission from that location
 //   without:    fxlist.php?fx=<kHz>&pi=?&pos=<lat>,<lon>[&r=<km>]    -> stations on that frequency within r
-// Same response shape as fxdetails2.php ({"frequencies": [...]}). Until fxlist.php exists (404) the list
-// falls back to fxdetails2.php (only the matched station, PI required), so the plugin switches to fxlist.php
-// by itself once FMLIST publishes it: the fallback is cached for one hour only, and a missing fxlist.php is
-// remembered for one hour so it does not cost an extra request on every frequency change. "Missing" is any
-// failure of that request: FMLIST's 404 page has no CORS header, so the browser reports a network error
-// instead of the 404.
+// Lists are cached for a week (IndexedDB); a failed request or an empty answer shows "no stations".
 const FXLIST_URL = 'https://api.fmlist.org/fmscan.com/fxlist.php';
-const FXDETAILS2_URL = 'https://api.fmlist.org/fmscan.com/fxdetails2.php';
 const LIST_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
-const FALLBACK_CACHE_MS = 60 * 60 * 1000;
-let fxlistUnavailableUntil = 0;
 // Only the newest list request may draw: right after a tune a request without PI is followed by one with
 // the PI, and the older answer must not replace the newer list.
 let listRequestSeq = 0;
 
-// {"frequencies": [...]} with at least one entry, or null (FMLIST answers '5.06' when nothing matches).
+// {"frequencies": [...]} with at least one entry, or null.
 async function fetchStationList(url) {
     const response = await fetch(url);
-    if (response.status === 404) return { missing: true };
     if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`);
     let data = null;
     try { data = JSON.parse(await response.text()); } catch (_) { data = null; }
-    return { data: data && Array.isArray(data.frequencies) && data.frequencies.length > 0 ? data : null };
+    return data && Array.isArray(data.frequencies) && data.frequencies.length > 0 ? data : null;
 }
 
-// fxdetails2.php sends the frequency in kHz as text ("100000"), fxlist.php in MHz as a number (100 or 87.5).
+// fxlist.php sends the frequency in MHz as a number (100 or 87.5); a kHz value (above 1000) is converted too.
 function listFrequencyMHz(value) {
     const number = parseFloat(value);
     if (!Number.isFinite(number)) return NaN;
@@ -884,12 +875,11 @@ async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon
         if (!(freqKHz > 0)) return;
         // The radius only matters for the no-PI list.
         const radiusPart = hasPI || radius === 'none' ? '' : `&r=${radius}`;
-        const cacheKey = `livemap:v2:${freqKHz}:${hasPI ? picode : '?'}:${radiusPart}:${txposLat}:${txposLon}`;
+        const cacheKey = `livemap:v3:${freqKHz}:${hasPI ? picode : '?'}:${radiusPart}:${txposLat}:${txposLon}`;
 
         const cachedData = await getCachedData(db, cacheKey);
         if (cachedData) {
-            const maxAge = cachedData.data && cachedData.data._source === 'fxlist' ? LIST_CACHE_MS : FALLBACK_CACHE_MS;
-            if (Date.now() - cachedData.cachedAt <= maxAge) {
+            if (Date.now() - cachedData.cachedAt <= LIST_CACHE_MS) {
                 debugLog('Returning cached data:', cachedData);
                 if (seq === listRequestSeq) displayStationData(cachedData.data, txposLat, txposLon, picode, pol, foundPI, stationid, seq);
                 return;
@@ -897,29 +887,13 @@ async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon
             debugLog('Cache expired, fetching new data...');
         }
 
+        const url = `${FXLIST_URL}?fx=${freqKHz}&pi=${hasPI ? picode : '?'}&pos=${txposLat},${txposLon}${radiusPart}`;
+        debugLog('Fetching station list from:', url);
         let data = null;
-        let source = null;
-        if (Date.now() >= fxlistUnavailableUntil) {
-            const url = `${FXLIST_URL}?fx=${freqKHz}&pi=${hasPI ? picode : '?'}&pos=${txposLat},${txposLon}${radiusPart}`;
-            debugLog('Fetching station list from:', url);
-            let result;
-            try {
-                result = await fetchStationList(url);
-            } catch (error) {
-                result = { missing: true };
-            }
-            if (result.missing) {
-                fxlistUnavailableUntil = Date.now() + FALLBACK_CACHE_MS;
-            } else {
-                data = result.data;
-                source = 'fxlist';
-            }
-        }
-        if (!source && hasPI) {
-            const url = `${FXDETAILS2_URL}?fx=${freqKHz}&pi=${picode}&pos=${txposLat},${txposLon}`;
-            debugLog('Fetching station data from:', url);
-            data = (await fetchStationList(url)).data;
-            source = 'fxdetails2';
+        try {
+            data = await fetchStationList(url);
+        } catch (error) {
+            debugLog('Station list request failed:', error);
         }
 
         if (!data) {
@@ -929,7 +903,6 @@ async function fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon
             return;
         }
 
-        data._source = source;
         await cacheData(db, cacheKey, data);
         if (seq === listRequestSeq) displayStationData(data, txposLat, txposLon, picode, pol, foundPI, stationid, seq);
 
@@ -1009,7 +982,7 @@ function receiveGPS() {;
 
 
 	async function displayStationData(data, txposLat, txposLon, picode, pol, foundPI, stationid, seq) {
-	       // LM-004: Handle new fxdetails2.php API response format
+	       // fxlist.php response ({"frequencies": [...]})
 	       if (!data) {
 	           debugLog('No data received for station display');
 	           return;
@@ -1055,11 +1028,10 @@ function receiveGPS() {;
 	       stationListContainer.style.overflowX = 'hidden';
 	       stationListContainer.innerHTML = '';
 
-	       // fxlist.php / fxdetails2.php format
+	       // fxlist.php format
 	       const filteredStations = [];
 	       
 	       if (data.frequencies && Array.isArray(data.frequencies)) {
-	           // New API format from fxdetails2.php
 	           data.frequencies.forEach(item => {
 	               filteredStations.push({
 	                   id: item.id,
@@ -1226,7 +1198,7 @@ function receiveGPS() {;
 
 				// Polarization column removed per user request
 
-				// LM-004: ERP not provided by fxdetails2 API, hide this cell
+				// LM-004: ERP not provided by fxlist.php, hide this cell
 				if (erp !== undefined && erp !== null && erp > 0) {
 					const erpCell = document.createElement('td');
 					erpCell.innerText = `${erp.toFixed(2)} kW`;
