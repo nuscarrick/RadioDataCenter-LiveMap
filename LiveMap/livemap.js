@@ -1314,6 +1314,16 @@ function receiveGPS() {;
         });
     }
 
+    // FMLIST's map page for a PI it doesn't know: older versions answered '5.06', the current one
+    // (Dec 2026) a normal page with `var stations = [];`. Either way the PI is "no match", and the map
+    // and the list then show the stations on the frequency within the radius instead.
+    function fxmapHasStations(html) {
+        if (!html || html.includes('5.06')) return false;
+        const match = html.match(/var\s+stations\s*=\s*(\[[\s\S]*?\]);/);
+        if (!match) return true; // unknown page layout: keep the PI rather than lose a match
+        return !/^\[\s*\]$/.test(match[1]);
+    }
+
     // Async function to create or update the iframe based on the provided data
     async function openOrUpdateIframe(picode, freq, stationid, station, city, distance, ps, itu, pol, radius) {
 		
@@ -1351,10 +1361,11 @@ function receiveGPS() {;
         let piCodeCheckUrl;
         if (picode && picode !== '?') {
             piCodeCheckUrl = `https://api.fmlist.org/fmscan.com/fxmap.php?fx=${freqKHz}&pi=${picode}&pos=${LAT},${LON}`;
-            const piCheckResponse = await fetch(piCodeCheckUrl);
-            if (piCheckResponse.ok) {
-                const piCheckText = await piCheckResponse.text();
-                piCodeValid = !piCheckText.includes('5.06'); // API'nin kendi hata metnine bakılıyor
+            try {
+                const piCheckResponse = await fetch(piCodeCheckUrl);
+                if (piCheckResponse.ok) piCodeValid = fxmapHasStations(await piCheckResponse.text());
+            } catch (error) {
+                piCodeValid = false;
             }
         }
 
@@ -1561,7 +1572,8 @@ function receiveGPS() {;
             lastStationId = stationid;
             lastFreq = freq;
             lastRadius = radius;
-            await fetchAndCacheStationData(freq, radius, picode, txposLat, txposLon, stationid, pol, foundPI);
+            // Same PI decision as the map: a PI FMLIST doesn't know lists the stations within the radius.
+            await fetchAndCacheStationData(freq, radius, piCodeValid ? picode : '?', txposLat, txposLon, stationid, pol, foundPI);
         }
     }
 
