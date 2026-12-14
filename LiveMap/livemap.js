@@ -1022,6 +1022,9 @@ function receiveGPS() {;
 	           stationListContainer.style.top = `${iframeContainer.offsetTop + iframeContainer.offsetHeight}px`;
 	       }
 
+	       // As wide as the map panel. Set before rendering: the empty list returns early, and as a
+	       // size container it would otherwise shrink to its padding (30px).
+	       stationListContainer.style.width = `${iframeContainer.offsetWidth}px`;
 	       stationListContainer.style.msOverflowStyle = 'none';
 	       stationListContainer.style.scrollbarWidth = 'none';
 	       stationListContainer.style.WebkitOverflowScrolling = 'touch';
@@ -1236,7 +1239,6 @@ function receiveGPS() {;
 
         // Add the table with stations to the station list container
         stationListContainer.appendChild(table);
-        stationListContainer.style.width = `${iframeContainer.offsetWidth}px`;
 
 		// LM-004: City cell click functionality disabled - new API doesn't provide lat/lon coordinates
 		// This feature would require additional API endpoint or data to re-enable
