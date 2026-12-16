@@ -1307,14 +1307,18 @@ function receiveGPS() {;
         });
     }
 
-    // FMLIST's map page for a PI it doesn't know: older versions answered '5.06', the current one
-    // (Dec 2026) a normal page with `var stations = [];`. Either way the PI is "no match", and the map
-    // and the list then show the stations on the frequency within the radius instead.
+    // FMLIST's map page for a PI it doesn't know: the current fxmap.php (Dec 2026) answers with a normal
+    // page holding `var stations = [];`, and with a bare error code such as '5.06' (HTTP 400) for a bad
+    // request. Either way the PI is "no match", and the map and the list then show the stations on the
+    // frequency within the radius instead. The stations array decides first: the page also holds
+    // coordinates and distances (e.g. 35.0612, 115.06 km), so '5.06' is only an error when it is the
+    // whole answer.
     function fxmapHasStations(html) {
-        if (!html || html.includes('5.06')) return false;
+        if (!html) return false;
         const match = html.match(/var\s+stations\s*=\s*(\[[\s\S]*?\]);/);
-        if (!match) return true; // unknown page layout: keep the PI rather than lose a match
-        return !/^\[\s*\]$/.test(match[1]);
+        if (match) return !/^\[\s*\]$/.test(match[1]);
+        if (/^\s*\d+\.\d+\s*$/.test(html)) return false; // bare FMLIST error code, e.g. 5.06 / 5.07
+        return true; // unknown page layout: keep the PI rather than lose a match
     }
 
     // Async function to create or update the iframe based on the provided data
