@@ -842,6 +842,8 @@ function tuneToStation(freq) {
 //   without:    fxlist.php?fx=<kHz>&pi=?&pos=<lat>,<lon>[&r=<km>]    -> stations on that frequency within r
 // Lists are cached for a week (IndexedDB); a failed request or an empty answer shows "no stations".
 const FXLIST_URL = 'https://api.fmlist.org/fmscan.com/fxlist.php';
+// Sandbox for the FMLIST map frame (see createAndInsertIframe).
+const MAP_FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
 const LIST_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
 // Only the newest list request may draw: right after a tune a request without PI is followed by one with
 // the PI, and the older answer must not replace the newer list.
@@ -1376,88 +1378,6 @@ function receiveGPS() {;
 
         const uniqueUrl = `${url}&t=${new Date().getTime()}`;
 
-        // ISSUE-1 FIX: Fetch the raw fxmap.php response and reconstruct a minimal
-        // standalone HTML document containing just the map-relevant <head> content
-        // (Leaflet CSS/JS links, inline <style>, and the inline <script> that defines
-        // initialize()/setMarkers()/setLines()/etc. plus the station data arrays) and
-        // the <body> inner content (the #osmMap div + info-window helper div), instead
-        // of rendering the full raw page (which includes an unstyled <body> subject to
-        // the browser's default UA margin - the source of the visible padding).
-        // The onload="initialize()" trigger is preserved on the new <body> so the map
-        // still initializes exactly as before; only the outer wrapper's margin/padding
-        // is reset to zero. Returns null if fetching/parsing fails for any reason, so
-        // the caller can fall back to the original iframe.src behavior.
-        async function buildStandaloneMapHtml(fetchUrl) {
-            try {
-                const response = await fetch(fetchUrl);
-                if (!response.ok) {
-                    throw new Error(`HTTP error! Status: ${response.status}`);
-                }
-                const rawHtml = await response.text();
-
-                const headStart = rawHtml.indexOf('<head');
-                const headOpenEnd = rawHtml.indexOf('>', headStart);
-                const bodyStart = rawHtml.indexOf('<body');
-                const bodyOpenEnd = rawHtml.indexOf('>', bodyStart);
-                const bodyClose = rawHtml.lastIndexOf('</body>');
-
-                if (headStart === -1 || bodyStart === -1 || bodyClose === -1 ||
-                    headOpenEnd === -1 || bodyOpenEnd === -1) {
-                    throw new Error('Unexpected fxmap.php response structure');
-                }
-
-                // Everything between the end of the opening <head...> tag and the
-                // start of the <body...> tag - includes </head> itself, the <link>/
-                // inline <style>, and any <script> tags placed after </head> but
-                // before <body> (as this API's markup does).
-                const headAndScripts = rawHtml.substring(headOpenEnd + 1, bodyStart);
-
-                // Inner content of <body>...</body> (the #osmMap div + info-window div).
-                const bodyInner = rawHtml.substring(bodyOpenEnd + 1, bodyClose);
-
-                const standaloneHtml =
-                    '<!DOCTYPE html>' +
-                    '<html>' +
-                    '<head>' +
-                    // The frame is sandboxed without allow-same-origin, where reading
-                    // document.cookie throws and FMLIST's initialize() would stop (blank map).
-                    // Must come before FMLIST's own scripts.
-                    '<script>Object.defineProperty(document,"cookie",{get:function(){return ""},set:function(){}});</scr' + 'ipt>' +
-                    headAndScripts +
-                    // ISSUE-1 FOLLOW-UP FIX: The copied inline <script>'s setMapSize()
-                    // function actively shrinks #osmMap's width/height in pixels
-                    // (subtracting ~24px/60px+ to account for surrounding page chrome
-                    // on the original FMLIST site) - that pixel math is what caused the
-                    // remaining right/bottom gap here, since our standalone iframe has
-                    // no such surrounding chrome. Rather than patching the copied script
-                    // text (fragile against upstream changes), force #osmMap back to
-                    // fill its container with a high-specificity !important CSS rule,
-                    // which overrides the inline style attribute that setMapSize() sets.
-                    // NOTE: html,body also need an explicit height:100% - without it,
-                    // a percentage height on #osmMap resolves to auto/0 (percentage
-                    // heights only work when the full ancestor chain has an explicit
-                    // height), which left the map blank when only width/height:100%
-                    // was set on #osmMap without sizing its ancestors first.
-                    // FMLIST's #osmMap also carries an inline 1px border: with width/height 100%
-                    // it overflowed by 2px each way, so the iframe showed scrollbars at the right
-                    // and bottom. border-box + no border + overflow:hidden keep the map exactly the
-                    // size of the iframe.
-                    '<style>html,body{margin:0;padding:0;height:100%;overflow:hidden !important;}#osmMap{box-sizing:border-box !important;border:0 !important;width:100% !important;height:100% !important;margin:0 !important;}.leaflet-bottom.leaflet-left{left:40px !important;}.leaflet-bottom.leaflet-right{right:40px !important;}</style>' +
-
-                    '</head>' +
-
-                    '<body onload="initialize()" style="margin:0;padding:0;">' +
-                    bodyInner +
-                    '</body>' +
-                    '</html>';
-
-                return standaloneHtml;
-            } catch (error) {
-                debugLog('buildStandaloneMapHtml: falling back to iframe.src due to error:', error);
-                return null;
-            }
-        }
-
         // Function to create and insert the iframe
         async function createAndInsertIframe() {
             const newIframe = createIframe();
@@ -1465,16 +1385,15 @@ function receiveGPS() {;
             const closeButton = createCloseButton();
             const toggleButton = createToggleButton(); // Create the blue toggle button
 
-            const standaloneHtml = await buildStandaloneMapHtml(uniqueUrl);
-            if (standaloneHtml) {
-                // A srcdoc frame otherwise has the tuner page's origin, so FMLIST's scripts could
-                // read this page and send tuner commands. Never add allow-same-origin here.
-                newIframe.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
-                newIframe.srcdoc = standaloneHtml;
-            } else {
-                // Fallback: original behavior if fetch/parse fails for any reason.
-                newIframe.src = uniqueUrl;
-            }
+            // Load FMLIST's map page straight from api.fmlist.org. Its scripts then run in FMLIST's
+            // own origin, which cannot read this page or send tuner commands. Do not go back to a
+            // srcdoc copy of the page: srcdoc shares the tuner page's origin, and sandboxing it
+            // gives an opaque origin that sends no Referer, so tile.openstreetmap.org answers every
+            // tile with its "403 Access blocked" image.
+            // allow-same-origin keeps FMLIST's origin (not the tuner's) so tiles get a Referer and
+            // the page can use its cookies; no allow-top-navigation, so it cannot redirect the tuner.
+            newIframe.setAttribute('sandbox', MAP_FRAME_SANDBOX);
+            newIframe.src = uniqueUrl;
 
             newIframe.style.opacity = '0';
 
